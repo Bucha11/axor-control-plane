@@ -597,7 +597,7 @@ test.describe("identity login (Settings)", () => {
     expect(changed).toBe(false);
   });
 
-  test("alone in a workspace, pairing is not offered; with a teammate it is", async ({ page }) => {
+  test("alone in a workspace, Pair sessions says how to invite someone; with a teammate it does not", async ({ page }) => {
     let members = [{ user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" }];
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
@@ -612,13 +612,22 @@ test.describe("identity login (Settings)", () => {
     await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
-    // alone, Sessions is one page; with a teammate, Pair sessions is its tab
     await goHash(page, "sessions");
     await expect(page.getByTestId("side-sessions")).toHaveAttribute("aria-current", "page");
-    await expect(page.getByTestId("section-tab-pair")).toHaveCount(0);
+    await page.getByTestId("section-tab-pair").click();
+    await expect(page.getByTestId("pair-alone")).toContainText("Nobody else is in your workspace yet");
+    if (process.env.SHOT) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.screenshot({ path: `${process.env.SHOT}/pair-phone.png` });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+    await page.getByTestId("pair-invite-people").click();
+    await expect(page.getByLabel("invite email")).toBeVisible();
+    await goHash(page, "pair");
     members = [...members, { user_id: "usr_2", email: "max@acme.io", role: "member", since: "2026-01-02" }];
     await page.reload();
-    await expect(page.getByTestId("section-tab-pair")).toBeVisible();
+    await expect(page.getByTestId("pair-home")).toBeVisible();
+    await expect(page.getByTestId("pair-alone")).toHaveCount(0);
   });
 
   test("a used or withdrawn invitation says so", async ({ page }) => {

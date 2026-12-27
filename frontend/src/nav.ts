@@ -10,7 +10,7 @@ const CODING: Journey[] = ["coding", "both"];
 const PRODUCTION: Journey[] = ["production", "both"];
 
 // `own`: the journey's own view — "show everything" does not show it to the other journey
-export interface NavTab { key: string; label: string; hint: string; for: Journey[]; team?: boolean; own?: boolean }
+export interface NavTab { key: string; label: string; hint: string; for: Journey[]; own?: boolean }
 export interface NavSection {
   key: string; label: string; hint: string; Icon: LucideIcon; for: Journey[];
   /** the section's own pages, in order; the first is where the section opens */
@@ -33,7 +33,7 @@ export const SECTIONS: NavSection[] = [
       { key: "sessions", label: "Sessions", hint: "Your machines' sessions", for: CODING },
       { key: "swarms", label: "Swarms", hint: "Several agents on one task, and who does what", for: CODING, own: true },
       { key: "factory", label: "Factory", hint: "GitHub issues in, checked pull requests out", for: CODING, own: true },
-      { key: "pair", label: "Pair sessions", hint: "Two people on one agent", for: CODING, team: true, own: true },
+      { key: "pair", label: "Pair sessions", hint: "Two people on one agent", for: CODING, own: true },
     ] },
   { key: "fleet", label: "Fleet", Icon: Network, for: PRODUCTION,
     hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.",
@@ -61,11 +61,11 @@ export function sectionOf(head: string): string {
 }
 
 /** What a person's menu shows: their journey's sections and tabs, or all of
- *  them with no journey or "show everything"; pair sessions only in a team. */
-export function visibleSections(journey: Journey | null, all: boolean, hasTeam: boolean): NavSection[] {
+ *  them with no journey or "show everything". */
+export function visibleSections(journey: Journey | null, all: boolean): NavSection[] {
   const shown = (f: Journey[]) => all || !journey || f.includes(journey);
   const own = (t: NavTab) => !t.own || !journey || t.for.includes(journey);
   return SECTIONS.filter((s) => shown(s.for))
-    .map((s) => ({ ...s, tabs: s.tabs.filter((t) => shown(t.for) && own(t) && (!t.team || hasTeam)) }))
+    .map((s) => ({ ...s, tabs: s.tabs.filter((t) => shown(t.for) && own(t)) }))
     .filter((s) => s.tabs.length > 0);
 }

@@ -11,6 +11,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **The packages install beside a current axor-wrap.** `axor-backend` and `axor-proxy` held axor-wrap below 0.5, so `axor-backend[wrap]` brought 0.4.0. They take axor-wrap 0.5.95 and later now, with what it needs: axor-eval 0.4.1 and axor-probe 0.3.
 
+## 0.7.145 — 2026-12-28
+
+### Changed
+
+- **Pair sessions is always in the menu.** Alone in a workspace, it was hidden; now its page says how to invite someone.
+
 ## 0.7.144 — 2026-12-28
 
 ### Fixed
