@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Pair sessions is always in the menu.** Alone in a workspace, it was hidden; now its page says how to invite someone.
+
 ## 0.7.143 — 2026-12-27
 
 ### Changed

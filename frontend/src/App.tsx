@@ -33,7 +33,6 @@ import { MODE_LABEL, isConnected, isGuestToken, useApp } from "./store";
 import GuestSession, { guestTimeLeft } from "./components/GuestSession";
 import Coach from "./components/Coach";
 import { track } from "./funnel";
-import { useHasTeam } from "./team";
 import Tooltip from "./components/Tooltip";
 import { codingExampleOnly, fleetExampleOnly } from "./components/CodingOnboarding";
 import Tour from "./components/Tour";
@@ -92,8 +91,7 @@ function useMenu(): { sections: NavSection[]; has: (key: string) => boolean; jou
   // a phone shows its journey's sections alone: "show everything" is the desktop's
   const narrow = useNarrow();
   const all = useApp((s) => s.menuAll) && !narrow;
-  const hasTeam = useHasTeam();
-  const sections = visibleSections(journey, all, hasTeam);
+  const sections = visibleSections(journey, all);
   const has = (key: string) => sections.some((s) => s.tabs.some((t) => t.key === key));
   return { sections, has, journey, all };
 }
