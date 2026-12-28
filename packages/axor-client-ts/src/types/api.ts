@@ -2198,6 +2198,9 @@ export interface CompositionBody {
   pools?: string[]; peers?: SwarmSpecBody["peers"]; egress?: unknown;
 }
 
+/** What a new swarm starts with: `spec`, and the check of one repository ("": none said). */
+export interface SwarmDefaults { spec: CompositionBody; check: string; at?: string }
+
 export type SwarmAsk =
   | { kind: "spec"; spec: SwarmSpecBody | CompositionBody }
   | { kind: "command"; action: string; selector: Record<string, string>;

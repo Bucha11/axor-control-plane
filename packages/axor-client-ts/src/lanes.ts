@@ -3,6 +3,7 @@
 // computer, how many at once and for how many tokens. axor-core's
 // kernel/composition.py reads them strictly and decides; the numbers and the
 // words here only save a round trip.
+import { canonicalize } from "./jcs.ts";
 import type { AgentTemplate, ComposedView, CompositionBody, LaneSpec } from "./types/api.ts";
 
 export const SELF = "self";                 // the computer the lead runs on
@@ -37,6 +38,9 @@ export function specOf(d: Draft): CompositionBody {
       ...(l.min ? { min: l.min } : {}), paths: l.paths, hosts: l.hosts, ...(l.spawn_into.length ? { spawn_into: l.spawn_into, max_depth: l.max_depth } : {}),
       ...(l.pool ? { pool: l.pool } : {}) }])) };
 }
+
+/** The same swarm? A plane's database may give an object's keys back in another order. */
+export const sameSpec = (a: CompositionBody, b: CompositionBody): boolean => canonicalize(specOf(draftOf(a))) === canonicalize(specOf(draftOf(b)));
 
 /** The lanes when nothing else is said: one for each kind of agent that writes,
  *  one for those that lead a part, one that only reads (as axor-wrap's

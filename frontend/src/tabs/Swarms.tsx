@@ -10,7 +10,7 @@ import { SectionHead, rowLine, rowsCard } from "../components/Look";
 import { errorWords } from "../refusal";
 import { navigate } from "../router";
 import { useApp } from "../store";
-import { C, SANS, btnPrimary } from "../theme";
+import { C, SANS, btnPrimary, btnSecondary } from "../theme";
 import { treeProgress } from "../treeLabels";
 import { seenAgo } from "./Sessions";
 import { WorkRows, useWork } from "./SwarmLive";
@@ -19,9 +19,10 @@ export function Swarms() {
   const { rows, ready } = useWork(false);
   return (
     <div data-testid="swarm-live-rows" style={{ maxWidth: 760, margin: "0 auto", fontFamily: SANS, color: C.text }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", flex: 1 }}>Swarms</h1>
-        <button data-testid="swarm-new" style={btnPrimary()} onClick={() => navigate("govern/swarm/build")}><Plus size={16} /> New swarm</button>
+        <button data-testid="swarm-settings-open" style={btnSecondary({ padding: "10px 14px" })} onClick={() => navigate("govern/swarm/settings")}>Settings</button>
+        <button data-testid="swarm-new" style={btnPrimary({ whiteSpace: "nowrap" })} onClick={() => navigate("govern/swarm/build")}><Plus size={16} /> New swarm</button>
       </div>
       {ready && !rows.length && <p style={{ margin: 0, fontSize: 15, color: C.mut, lineHeight: 1.5 }}>
         Say what to build: one agent leads, starts the others on your computer, and you get a pull request.</p>}

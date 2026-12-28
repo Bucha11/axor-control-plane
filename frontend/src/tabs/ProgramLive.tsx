@@ -241,6 +241,8 @@ export function ProgramLive({ program }: { program: string }) {
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <Pill tone={tone} testId="program-state">{word}</Pill>
           <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: C.mut, overflowWrap: "anywhere" }}>{v.program.repo}</span>
+          {v.composition && v.stopped_at == null && !done && !factoryIssue(program) && <button data-testid="program-settings"
+            style={btnSecondary({ padding: "6px 14px", minHeight: 36, fontSize: 14 })} onClick={() => navigate(`govern/swarm/live/${encodeURIComponent(program)}/edit`)}>Settings</button>}
           {v.stopped_at == null && !done && <button data-testid="program-stop"
             style={btnSecondary({ padding: "6px 14px", minHeight: 36, fontSize: 14 })} onClick={stop}>Stop</button>}
         </div>

@@ -638,14 +638,7 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
             if r["status"] == "pending" and all(r.get(k) == v for k, v in item.items()):
                 return r["id"]
     elif body["kind"] in ("spec", "launch"):
-        spec = body.get("spec")
-        if not isinstance(spec, dict):
-            raise ValueError("a spec request carries the spec")
-        spec = {k: v for k, v in spec.items() if k in sw._SPEC_KEYS}
-        spec["swarm"] = swarm
-        got = sw.parse_spec(spec, 1)
-        if isinstance(got, Refusal):
-            raise ValueError(got.reason)
+        spec, got = _spec(body.get("spec"), swarm)
         item = {"kind": "spec", "spec": spec}
         if body["kind"] == "launch":
             if not any(v.get("runtime") in LOCAL_RUNTIMES for v in got.variants.values()):
@@ -676,6 +669,25 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
     rid = uuid.uuid4().hex[:12]
     waiting.append({"id": rid, "status": "pending", "asked_at": now, **item})
     return rid
+
+
+def _spec(spec: Any, swarm: str) -> tuple[dict[str, Any], Any]:  # noqa: ANN401
+    """A spec as it would be signed for ``swarm``, and as the kernel reads it."""
+    if not isinstance(spec, dict):
+        raise ValueError("a spec request carries the spec")
+    spec = {**{k: v for k, v in spec.items() if k in sw._SPEC_KEYS}, "swarm": swarm}
+    got = sw.parse_spec(spec, 1)
+    if isinstance(got, Refusal):
+        raise ValueError(got.reason)
+    return spec, got
+
+
+def lanes_of(spec: Any) -> dict[str, Any]:  # noqa: ANN401
+    """The lanes a new swarm starts with, for no swarm yet: they hold."""
+    kept, got = _spec(spec, "settings")
+    if got.composition is None:
+        raise ValueError("a swarm's settings are the lanes its lead starts agents in")
+    return {k: v for k, v in kept.items() if k != "swarm"}
 
 
 def _repo(body: dict[str, Any]) -> str:

@@ -218,6 +218,7 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/trees/", "ingest"),
     # a swarm's spec and commands: what an operator signed (routers/swarms_api)
     ("/v1/swarms/", "operate"),
+    ("/v1/swarm-settings", "operate"),   # what one's next swarm starts with
     # a program: what its owner signed (routers/programs_api)
     ("/v1/programs/", "operate"),
     # asking for a colleague's computer, or ending it; then the two computers
