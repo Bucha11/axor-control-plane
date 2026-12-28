@@ -365,6 +365,7 @@ async def test_the_five_start_sessions_and_hand_work_over(open_plane: httpx.Asyn
     items = [{**ITEM, "item": f"w-five{n:02d}", "from": name, "branch": f"axor/work/w-five{n:02d}"}
              for n, name in enumerate(FIVE)]
     bad = {**ITEM, "item": "w-fivebad", "from": "Vibe Kanban!", "branch": "axor/work/w-fivebad"}
-    assert (await c.post(f"{url}/report", json={**BOARD, "issues": [*items, bad]})).status_code == 200
+    said = await c.post(f"{url}/report", json={**BOARD, "issues": [*items, bad]})
+    assert said.status_code == 200
     [b] = (await c.get("/v1/factory")).json()["boards"]
     assert [i.get("from") for i in b["issues"]] == [*FIVE, None]
