@@ -1,9 +1,10 @@
-# Your own tools with axor: Orca, bb, T3 Code, Gnomish, Legion (v0.1)
+# Your own tools with axor: Orca, bb, T3 Code, Paseo, Vibe Kanban, Symphony, Gas Town, Claude Squad, Gnomish, Legion (v0.1)
 
 A person who already works with another orchestrator, swarm or factory keeps it
 and adds axor where they want it:
 
-- **Their tool hands work to axor.** From Orca, bb, T3 Code or a Gnomish stage, a task
+- **Their tool hands work to axor.** From Orca, bb, T3 Code, Paseo, Vibe Kanban,
+  Symphony, Gas Town, Claude Squad or a Gnomish stage, a task
   goes to axor's factory on this computer (`single`, `tree` or `swarm`), and a
   checked commit comes back, with questions and Stop on the way.
 - **Axor hands work to their tool.** A lead's piece, or a whole issue, is done by
@@ -24,7 +25,9 @@ journal of outside text per repository). Changed: `agents/factory.py`,
 `Factory.tsx`, `FactorySettings.tsx`, `Sessions.tsx`.
 
 What each tool is, as read in its code (Orca 1.4.214 at `10f03d37`, bb at
-`12ebafd`, T3 Code 0.1.17 at `a9964d7d`, gnomish-factory 0.2.0, legion 0.0.1 at
+`12ebafd`, T3 Code 0.1.17 at `a9964d7d`, Paseo 0.23.0 at `cd5885b9`, Vibe Kanban
+0.1.48 at `09576b3e`, Symphony 0.0.3 at `be10a1b`, Gas Town 1.2.1 at `c781c120`,
+Claude Squad 1.0.20 at `070eb938`, gnomish-factory 0.2.0, legion 0.0.1 at
 `0a195b7`):
 
 | | Starts | Agents' sign-in | Hooks of the person's CLI | Licence |
@@ -32,6 +35,11 @@ What each tool is, as read in its code (Orca 1.4.214 at `10f03d37`, bb at
 | Orca | `claude`, `codex`, … from PATH, in its terminals; worktrees in `~/orca/workspaces` | the CLI's own | run: Orca adds its own beside them | MIT |
 | bb | Claude Code through the Agent SDK with `settingSources: user, project, local`; `codex app-server`; ACP agents; worktrees in `~/.bb/plugins/environment-git-worktree/host-data/worktrees` | the CLI's own | run | MIT |
 | T3 Code | Claude Code through the Agent SDK (`settingSources` left to the SDK: user, project, local); `codex app-server`; ACP agents; all by the bare name on the login shell's PATH; worktrees in `~/.t3/worktrees` | the CLI's own | run | MIT |
+| Paseo | Claude Code through the Agent SDK (`settingSources: user, project, local`); `codex app-server` one an agent; ACP agents; worktrees in `~/.paseo/worktrees` | the CLI's own | run | Apache-2.0 |
+| Vibe Kanban | `npx` copies of Claude Code (`-p`, stream-json) and `codex app-server`, unless a profile's `base_command_override` names another; worktrees of its own per workspace | the CLI's own | run | Apache-2.0 |
+| Symphony | the line `codex.command` of its WORKFLOW.md (`codex app-server`) through `bash -lc`, one agent an issue of a tracker; a workspace folder per issue | Codex's own | run | Apache-2.0 |
+| Gas Town | `claude`, `codex` from PATH in tmux; polecats in worktrees of each rig's own clone | the CLI's own, per account | run | MIT |
+| Claude Squad | the program of its `config.json` (`claude`, `codex`, …) in tmux; worktrees in `~/.claude-squad/worktrees` | the CLI's own | run | AGPL-3.0 |
 | Gnomish | `claude -p` in a container per round, `--setting-sources=user` on an empty config, image with `allowManagedHooksOnly` | `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`, or a key | off; managed hooks only | Apache-2.0 |
 | Legion | `pi`, `codex`, `claude-code` as Harbor trials in containers or on HF Jobs | API keys only; sign-in is blanked on purpose | none | none found |
 
@@ -41,7 +49,7 @@ What each tool is, as read in its code (Orca 1.4.214 at `10f03d37`, bb at
 
 | Question | Decision | Why |
 |---|---|---|
-| Which way for which tool | Orca, bb and T3 Code hand work to axor. Gnomish both ways. Legion only takes work from axor. | Orca, bb and T3 Code start the same CLIs axor starts; as engines under axor they would add a second orchestrator round one agent. Gnomish's `program` executor lets a stage call out; Legion has no such door without a change in its code. |
+| Which way for which tool | Orca, bb, T3 Code, Paseo, Vibe Kanban, Symphony, Gas Town and Claude Squad hand work to axor. Gnomish both ways. Legion only takes work from axor. | Orca, bb and T3 Code start the same CLIs axor starts; as engines under axor they would add a second orchestrator round one agent. Gnomish's `program` executor lets a stage call out; Legion has no such door without a change in its code. The five after T3 Code start the same CLIs too, or (Symphony) take work only from a tracker, or (Gas Town) deliver only through their own merge queue. |
 | One entry or one per tool | One: `axor-wrap work`, a CLI, an MCP server and an ACP agent over one local API. Each tool's adapter is a thin caller of it. | Every tool calls a command, an MCP server or an ACP agent. Nothing per tool lives below the entry. |
 | Where work from outside goes | Into the factory of that repository, as an item beside its issues. | Limits, ways, checkpoints, the board, Stop, the gates and the token ceilings are there and signed. A second path would need all of them again. |
 | Who may start a swarm from outside | The repository's factory settings say which tools may submit and which ways they may ask for. A `swarm` from outside waits for a person's go unless the settings say otherwise. | The caller is an agent that may have read a page telling it to start one. |
@@ -369,6 +377,203 @@ Writes to the file are whole and atomic, and keep its mode. A file that is not
 a JSON object is left as it is, and the step stops with "fix it first". The
 journal needs nothing: each worktree's sidecar opens it itself (§9).
 
+### 6.5 Paseo
+
+Paseo 0.23.0 at `cd5885b9`: a daemon (`~/.paseo` unless `PASEO_HOME`, port
+6767; its desktop app runs it with the login shell's environment) and a CLI
+`paseo` (npm `@getpaseo/cli`, or `~/.local/bin/paseo` from the app). It starts
+Claude Code through the Agent SDK (`settingSources: user, project, local`),
+`codex app-server` one process an agent, and ACP agents; `claude` on the
+provider's PATH, `codex` on the daemon's; worktrees in `~/.paseo/worktrees`.
+Every agent, Codex's app-server too, gets `PASEO_AGENT_ID`. Providers are in
+`$PASEO_HOME/config.json` (`agents.providers`, read again on `paseo reload`);
+plugins are TypeScript it runs in a daemon subprocess (`paseo plugin install
+<dir>`, `pluginsEnabled`). Its helper agents (titles, branch names, commit
+text) run with `disableAllHooks` and get the diff, not a task.
+
+A caller only: it starts the same CLIs (§1). `axor-wrap tools connect paseo`
+does, and `disconnect` undoes, each step asked:
+
+1. Adds axor as a provider: `agents.providers.axor = {"extends": "acp",
+   "label": "axor", "command": [<python>, "-P", "-m", "axor_wrap.cli", "work",
+   "acp", "--from", "paseo"]}`, then `paseo reload`. An agent on it is an item
+   of its folder's repository, `from: paseo`. A provider `axor` that is not
+   axor's stops the step.
+2. Installs the plugin `axor` (`axor_wrap/tools/paseo/plugin/`, copied under
+   `~/.axor`, naming this interpreter): `pluginsEnabled: true` if it was off
+   (put back by `disconnect` unless another plugin is configured), `paseo
+   plugin install <dir> --id axor --json`. Its `agent.open.before` hook gives
+   every agent Paseo opens `AXOR_LAUNCHER=paseo` and `axor_work` (`work mcp
+   --from paseo`), not axor's own provider, a history open or a provider
+   without MCP. Not marked required: the guard does not depend on it. A plugin
+   `axor` that is not axor's, or no daemon, stops the step with Paseo's words.
+3. Installs the guard as for Orca, also in each Claude or Codex home a
+   provider names (`instanceSettings.configDir` or `codexHome`, managed
+   `$PASEO_HOME/providers/<id>` or custom; `CLAUDE_CONFIG_DIR`, `CODEX_HOME` in
+   its `env` or the daemon's processes).
+4. Runs `tools check paseo`.
+
+`tools check paseo` names what takes an agent past the guard: a provider's
+`command` that is not the bare name or the shim, Claude `extraArgs` `bare` or
+`setting-sources` without `user`, Codex hooks off in its arguments, a `PATH` in
+a provider's `env` or the daemon's that finds the agent before `~/.axor/bin`, a
+home without axor's hooks; not for a provider with `enabled: false`.
+`config.json` is written whole and atomically with its mode; one that is not a
+JSON object stops the step ("fix it first").
+
+### 6.6 Vibe Kanban
+
+Vibe Kanban 0.1.48 at `09576b3e`: a local server (`npx vibe-kanban`, or its
+desktop app; REST on 127.0.0.1, port in `<temp>/vibe-kanban/vibe-kanban.port`)
+with a board whose agents run each in a workspace, a git worktree of its own.
+It starts Claude Code as `npx -y @anthropic-ai/claude-code@latest -p …` (user
+settings load) and Codex as `npx -y @openai/codex@0.132.0 app-server`: copies
+from npm, past the shim. Each agent and variant has a profile
+(`CLAUDE_CODE:DEFAULT`, `CODEX:PLAN`, …) in `profiles.json` of its data folder
+(`$XDG_DATA_HOME/vibe-kanban`, `~/Library/Application
+Support/ai.bloop.vibe-kanban`, `%APPDATA%\bloop\vibe-kanban\data`) with
+`base_command_override`, `additional_params`, `env`; read at start, or through
+`PUT /api/profiles`. Every agent gets `VK_WORKSPACE_ID`. No plugins; ACP agents
+only from the public registry, so axor cannot be one of its agents.
+
+A caller only. `axor-wrap tools connect vibekanban` does, and `disconnect`
+undoes, each step asked; through `GET`/`PUT /api/profiles` while it runs, else
+in the file, whole and atomic, with its mode:
+
+1. Gives its agents `axor_work` (`work mcp --from vibekanban`): Claude
+   profiles `--mcp-config=~/.axor/vibekanban/mcp.json`, Codex profiles `-c
+   mcp_servers.axor_work.command=…` and `-c mcp_servers.axor_work.args=[…]`,
+   after the person's own parameters.
+2. Installs the guard as for Orca.
+3. Sets `base_command_override` of every Claude Code and Codex profile to the
+   shim (`~/.axor/bin/claude`, `…/codex`), only for a CLI whose guard is in
+   place; what was there is put back by `disconnect`. A CLI not installed here
+   is said: Vibe Kanban then runs its npx copy, unguarded.
+4. Puts axor's hooks in each home a profile's `env` or its environment names
+   (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`).
+5. Runs `tools check vibekanban`.
+
+`tools check vibekanban` names what takes an agent past the guard: a profile
+started from npm (no override, or `claude_code_router`), a base command other
+than the shim, `--bare`, `--setting-sources` without `user` or Codex hooks off
+in `additional_params`, a home without axor's hooks. A `profiles.json` that is
+not JSON stops connect unchanged.
+
+### 6.7 Symphony
+
+Symphony (`openai/symphony` at `be10a1b`, its Elixir reference, 0.0.3): polls
+a tracker (Linear, GitHub Issues, Jira, …), makes `<workspace.root>/<issue>`,
+runs `hooks.after_create` there and starts one agent: the line `codex.command`
+of its WORKFLOW.md (default `codex app-server`) as `bash -lc "exec <line>"`,
+on the person's Codex sign-in. Codex only; no plugins, no MCP or ACP, no
+settings but the workflow, read again when it changes. It puts nothing of its
+own into the agent's environment. No `--version`: run bare it prints its
+"low key engineering preview" warning and exits 1; the version is a release's
+file name or, for the escript, `0.0.3+<commit>`. macOS and Linux only.
+
+A caller only: as an engine it would run the Codex axor's lanes run, and it
+takes work only from a tracker. `axor-wrap tools connect symphony [--workflow
+F]…` changes only `codex.command` in each workflow given, used by a running
+Symphony (Linux `/proc`), `./WORKFLOW.md`, or a served repository's (the
+console's job); each step asked; `disconnect` puts the line back (only axor's
+words when the person changed it since); the file keeps its mode, written
+whole and at once:
+
+1. `env AXOR_LAUNCHER=symphony` before the line.
+2. `--config 'mcp_servers.axor_work.command="<python>"' --config
+   'mcp_servers.axor_work.args=[…, "work", "mcp", "--from", "symphony"]'`
+   after the program. The line names this computer's python: the person keeps
+   it out of shared commits.
+3. The guard for Codex, as for Orca. When `bash -lc 'command -v codex'` is not
+   the shim, the shim's PATH line goes into `~/.bash_profile`, `~/.bash_login`
+   or `~/.profile` (the first there). Hooks also in each `CODEX_HOME` the line
+   or Symphony's environment names.
+4. `tools check symphony`.
+
+`tools check symphony` names what takes an agent past the guard: a program by
+a path past the shim, by a variable (`$CODEX_BIN`) or not codex;
+`features.hooks=false`; `env -i`; more than one command; a `CODEX_HOME` without
+axor's hooks; `worker.ssh_hosts`; a login bash finding another codex first; a
+workflow not marked. Claude Code is never checked through it.
+
+### 6.8 Gas Town
+
+Gas Town (`gastownhall/gastown`, Go) 1.2.1 at `c781c120`: a town (`~/gt` or
+`GT_TOWN_ROOT`, marked by `mayor/town.json`) of agents in tmux: the Mayor,
+crew, and polecats, workers in worktrees of each rig's own clone
+(`<town>/<rig>/.repo.git` → `<town>/<rig>/polecats/<name>/<rig>`). Its agents
+are the person's own `claude` (`--dangerously-skip-permissions`, role settings
+by `--settings`; user settings read too) and `codex`, on the machine's
+sign-in; `CLAUDE_CONFIG_DIR` per account from `mayor/accounts.json`. Every
+agent carries `GT_ROLE`; its shell integration does not. `gt version` prints
+`gt version 1.2.1 (<build>: <branch>@<commit>)`; the binary may be renamed
+(`GT_COMMAND`), `make install` puts it in `~/.local/bin`.
+
+A caller only: no plugins, no MCP or ACP setting, no worktree event; as an
+engine it works only in its own clones and delivers through its own merge
+queue, not in the keeper's worktree (§11.1). `axor-wrap tools connect gastown`
+does, and `disconnect` undoes, each step asked:
+
+1. Writes a block between `<!-- axor: begin … -->` and `<!-- axor: end -->`
+   into `<town>/directives/mayor.md` and `crew.md` (given to that role at its
+   start), beside the person's text: only when the person asks, `work submit
+   --from gastown --checkout <folder> --text-file -`, `work wait|answer|result`;
+   what comes back is outside text; the go is the person's. `disconnect` takes
+   out the block, and a file connect made.
+2. Installs the guard as for Orca, also in each home Gas Town starts an agent
+   with (accounts' `config_dir`, `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in its
+   settings or processes).
+3. Runs `tools check gastown`.
+
+`tools check gastown` names what takes an agent past the guard: an agent in
+the town's or a rig's `settings/config.json` or `settings/agents.json` whose
+command is a path past the shim (also behind `env`, `sudo`), a rig's
+`runtime`, a `PATH` or home of its own, `--bare` or `--setting-sources` without
+`user`, Codex hooks off, a role settings file with `disableAllHooks`, its
+agents' PATH (`/proc`) or its daemon's PATH finding the agent before the shim,
+a file that is not JSON; a role set to a CLI axor does not guard (Gemini,
+Cursor, …) makes the level `none`.
+
+### 6.9 Claude Squad
+
+Claude Squad 1.0.20 at `070eb938` (AGPL-3.0; axor ships none of its code): a
+terminal app in Go. Each session is a worktree under
+`~/.claude-squad/worktrees/<branch>_<ns>` and a tmux session
+`claudesquad_<title>` running a program through tmux's shell: `default_program`
+or a profile's `program` in `~/.claude-squad/config.json`, or `-p`. On first
+start it writes there the path `which claude` found: usually past the shim.
+It sets no variable of its own; tmux sets `TMUX` and `PWD` (the worktree). The
+agents are the person's own interactive `claude`, `codex`, …, so user-level
+hooks run. No plugins, no MCP or ACP settings, no API: it is driven by keys.
+
+A caller, through the agents it starts, as Orca's; not an engine (nothing
+gives it a piece without a person at its keys). `axor-wrap tools connect
+claudesquad` does, and `disconnect` undoes, each step asked:
+
+1. Gives `axor_work` (`work mcp --from claudesquad`) to each program of
+   `config.json` that runs `claude` (`--mcp-config
+   ~/.axor/tools/claudesquad/mcp.json`) or `codex` (`-c
+   mcp_servers.axor_work.command=… -c mcp_servers.axor_work.args=[…]`). A
+   program of another agent is said to run unguarded; no `config.json` yet:
+   start Claude Squad once.
+2. Installs the guard as for Orca, also in each home a program sets
+   (`CLAUDE_CONFIG_DIR=… claude`) or tmux's server environment holds.
+3. Points each such program at the shim (`~/.axor/bin/claude` for the path it
+   had), once the shim is there. Its auto-yes knows Claude's prompts only for
+   the program `claude` exactly: the step says so.
+4. Runs `tools check claudesquad`.
+
+The person's words in a program are kept; `disconnect` puts the program back,
+or takes only axor's words out if the person changed it since. Whole, atomic,
+with its mode; not a JSON object stops the step unchanged. Sessions made
+before keep their program.
+
+`tools check claudesquad` names what takes an agent past the guard: a program
+whose path is not the shim, a bare name tmux's server `PATH` finds before the
+shim, `--bare`, `--setting-sources` without `user`, `-c features.hooks=false`,
+a home without axor's hooks, a kept session with any of these, no
+`config.json`.
+
 ## 7. Levels of the guard
 
 Each place an agent of a tool runs has one level. It is measured by
@@ -376,11 +581,11 @@ Each place an agent of a tool runs has one level. It is measured by
 
 | Level | What holds | Where |
 |---|---|---|
-| `per_call` | Every tool call goes through axor's rules and the outside-text marks; the session is on the plane; the result passes axor's gate where axor takes it. | Orca, bb and T3 Code with the guard installed; Gnomish with the axor image (§8.3). |
+| `per_call` | Every tool call goes through axor's rules and the outside-text marks; the session is on the plane; the result passes axor's gate where axor takes it. | Orca, bb, T3 Code, Paseo, Vibe Kanban, Symphony, Gas Town and Claude Squad with the guard installed and the check passed; Gnomish with the axor image (§8.3). |
 | `per_call_in_box` | As `per_call`, but the rules run inside the tool's container. What they recorded there is shown, and not trusted for the result. | Gnomish with the axor image. |
 | `contained` | The tool's own container and network list; axor's gate on the result. | Gnomish without the axor image. |
 | `result` | axor's gate on the result, nothing else. | Legion. |
-| `none` | Nothing: the tool runs agents axor does not see, and their result is not taken by axor. | Orca, bb or T3 Code without the guard, or after a check failed. |
+| `none` | Nothing: the tool runs agents axor does not see, and their result is not taken by axor. | Any of those without the guard, or after a check failed; a Gas Town role set to a CLI axor does not guard. |
 
 - The level goes with the work: on the item, the leaf in a lead's tree, the
   session in Sessions, and the tool on its page.
@@ -390,9 +595,9 @@ Each place an agent of a tool runs has one level. It is measured by
 
 ## 8. The guard inside each tool
 
-### 8.1 Orca, bb and T3 Code
+### 8.1 Orca, bb, T3 Code, Paseo, Vibe Kanban, Symphony, Gas Town, Claude Squad
 
-- The person's user-level hooks run in all three (they load user settings). The shim
+- The person's user-level hooks run in all of them (they load user settings). The shim
   keeps them on in a repository that switches hooks off
   (`agents/hooks_on.py`): for a CLI that is not on a terminal (bb's SDK and
   `codex app-server`, Orca's structured chats) the shim already steps aside
@@ -403,7 +608,11 @@ Each place an agent of a tool runs has one level. It is measured by
   fails when axor's entries are gone after Orca started a Codex agent.
 - **Sessions from other tools show which.** The hook reads `ORCA_WORKTREE_ID` /
   `ORCA_TERMINAL_HANDLE` (Orca), `BB_THREAD_ID` (bb), `T3CODE_THREAD_ID` (T3
-  Code), `GNOMISH_TASK_ID` (Gnomish), or `AXOR_LAUNCHER`, and sends `launcher` with the session's
+  Code), `PASEO_AGENT_ID` (Paseo), `VK_WORKSPACE_ID` (Vibe Kanban), `GT_ROLE`
+  (Gas Town), `GNOMISH_TASK_ID` (Gnomish), or `AXOR_LAUNCHER` (set by connect
+  for T3 Code, Paseo and Symphony, which puts nothing of its own); Claude Squad
+  sets nothing, so `TMUX` with `PWD` under `~/.claude-squad/worktrees` is
+  `claudesquad`. It sends `launcher` with the session's
   profile (`POST /v1/plane/{node}/profile`, new field `launcher`, one of the
   known names or `""`). Sessions shows "via Orca". The host list keeps the
   sessions as it does today.
@@ -476,7 +685,12 @@ axor-wrap tools check <tool> [--json] [--runtime claude-code|codex]
 - **Detect** (`list`): `orca --version` (through `$ORCA_CLI_COMMAND`, else
   `orca-ide` on Linux, else `orca`), `bb --version`, `t3 --version` (on PATH,
   else `$T3CODE_INSTALL_BIN_DIR` or `~/.local/bin`; it prints `t3 v0.1.17`),
-  `gnomish --version`,
+  `paseo --version` (or `~/.local/bin/paseo`; the version alone),
+  `vibe-kanban --version` (`vibe-kanban/0.1.48 …`; else the release folder
+  `~/.vibe-kanban/bin/v<version>-<time>`, never run), `symphony` run bare (its
+  warning; not on Windows), `gt version` (or `$GT_COMMAND`, `~/.local/bin`,
+  `~/go/bin`; Graphite's `gt` is not it), `cs version` or `claude-squad
+  version` (or `~/.local/bin/cs`), `gnomish --version`,
   `legion --version` (or its Python package). A version outside the adapter's
   tested ones is shown as such.
 - **Check** gives one task through the tool itself, with the person's sign-in,
@@ -500,7 +714,41 @@ axor-wrap tools check <tool> [--json] [--runtime claude-code|codex]
      --worktree main --branch axor-check-<n>-<random> --json` with the task on
      stdin, and `t3 thread show <id> --messages 0 --json` every 5 s until the
      run ends; a thread that waits for an answer fails the check at once. After:
-     `t3 project remove <id> --force` and the override removed. Gnomish: `gnomish run
+     `t3 project remove <id> --force` and the override removed.
+     Paseo: `paseo project create <scratch> --json`, each agent `paseo run
+     --no-wait --json --provider claude|codex --model <its smallest> --mode
+     bypassPermissions|full-access --new-workspace worktree --worktree-mode
+     branch-off --new-branch axor-check-<n>-<random> --base refs/heads/main
+     --cwd <scratch> <task>`, `paseo wait <id> --timeout 600s --json`
+     (`permission` or `timeout` is said); calls drop the caller's
+     `PASEO_AGENT_*`. After: `paseo delete <id>`, `paseo project delete <id>
+     --force`. Vibe Kanban (its server running): `POST /api/repos`, each agent
+     `POST /api/workspaces/start` (CLAUDE_CODE or CODEX, `permission_policy:
+     AUTO`, Claude on `haiku`), `GET /api/execution-processes/<id>` every 5 s
+     until not `running`; after: `DELETE /api/workspaces/<id>?delete_branches=true`,
+     `DELETE /api/repos/<id>`. Symphony: Symphony itself on a workflow the
+     check writes, tracker `linear` at a local GraphQL the check serves
+     (`SymphonyLinearPoll`, `SymphonyLinearIssuesById`) with two issues;
+     `after_create` makes each workspace a worktree of the scratch repository,
+     `after_run` ends the issue (`Human Review`); `max_turns: 1`, one at once,
+     `approval_policy: never`; the marked line of the first connected
+     workflow; Symphony in its own process group, ended after. Gas Town: a
+     scratch rig `axorcheck_<hex>` (`gt rig add <rig> file://<scratch>
+     --prefix axc<hex> --branch main`), each agent a bead (`bd create … --json`)
+     slung with `gt sling <bead> <rig> --agent claude|codex --create
+     --no-convoy --no-boot --merge=local --hook-raw-bead`; the rig's clone
+     fetches the first one's file before the second; done when `gt polecat
+     list <rig> --json` says `done` or `idle`; `stuck`, `stalled`, `zombie`
+     fail it; worktrees and journal are the rig's clone's; after: `gt polecat
+     nuke`, `gt rig remove <rig> --force`. Needs `tmux`, `bd` and its Dolt
+     server, said by name. Claude Squad (not running: one list of sessions):
+     in a tmux session of the check's, `cs -p "<program>
+     --dangerously-skip-permissions"` (Codex:
+     `--dangerously-bypass-approvals-and-sandbox`); each agent Escape, `n`, a
+     title, Enter, then the task typed into `claudesquad_<title>` with
+     `send-keys`; done when the pane is still for three polls of 5 s; a pane
+     that asks a person fails at once. After: `q`, its tmux sessions, its
+     entries in `state.json` and the auto-yes daemon ended. Gnomish: `gnomish run
      --dir=<scratch> --task-file=F --mode=git` with a one-stage pipeline the
      check writes. Legion: `legion launch <scratch spec> --dry-run --json`
      (only that it starts; its level is `result` whatever happens).
@@ -664,7 +912,8 @@ check can see it was read).
 ### 12.2 Factory
 
 - Items from outside are on the board with their source ("from Orca", "from
-  bb", "from T3 Code", "from Gnomish") and their level. An item that waits for a go has the
+  bb", "from T3 Code", "from Paseo", "from Vibe Kanban", "from Symphony", "from
+  Gas Town", "from Claude Squad", "from Gnomish") and their level. An item that waits for a go has the
   button, for those who may sign.
 - An engine leaf is in a lead's tree with the engine's name and level.
 - The settings page has the group "From your tools" (§4) and "Engines" (§11),
@@ -672,7 +921,8 @@ check can see it was read).
 
 ### 12.3 Sessions
 
-A session from another tool reads "via Orca", "via bb", "via T3 Code".
+A session from another tool reads "via Orca", "via bb", "via T3 Code", "via
+Paseo", "via Vibe Kanban", "via Symphony", "via Gas Town", "via Claude Squad".
 
 ## 13. Order of work
 
@@ -682,8 +932,9 @@ A session from another tool reads "via Orca", "via bb", "via T3 Code".
 3. The factory's sources (§3.5), then the work API, items and states (§3), then
    the settings group `outside` and the go (§4).
 4. `work` CLI, MCP and ACP (§5).
-5. `tools list|connect|check` with Orca, bb and T3 Code (§6.1, §6.2, §6.4,
-   §10), and their plugins or settings.
+5. `tools list|connect|check` with Orca, bb, T3 Code, Paseo, Vibe Kanban,
+   Symphony, Gas Town and Claude Squad (§6.1, §6.2, §6.4–§6.9, §10), and their
+   plugins or settings.
 6. The engine contract in the keeper and the lanes engines run (§11.1), the
    settings `engines`; the command engine (§11.4).
 7. Gnomish: executor (§6.3), image (§8.3), engine (§11.2).
@@ -733,6 +984,50 @@ axor-wrap:
   are refused when the settings do not name it; the console's `tool_connect`
   with `runtimes`. On a machine where T3 Code is installed and signed in, the
   same check at the tested version is in the release checklist.
+- **Paseo**, with a stand-in `paseo` at 0.23.0 (`.cmd` on Windows): the
+  version, another `paseo`, the app's `~/.local/bin`; connect beside the
+  person's providers and back to the same file; a provider or plugin named
+  axor that is not axor's, a file that is not JSON, no daemon, a plugin that
+  fails to start; each bypass of §6.5 by name, off when the provider is; homes
+  managed, custom and from `env`, guarded and cleaned; the daemon's
+  environment from `/proc`; the check passing through both runtimes, failing
+  unguarded, unmarked, leaked and from another launcher.
+- **Vibe Kanban**, with a stand-in CLI and server at 0.1.48: connect points
+  every Claude and Codex profile at the shim beside the person's variants and
+  parameters, writes the built-in DEFAULT when the file has none, goes through
+  its API while it runs, and `disconnect` leaves the file as it was; a file
+  that is not JSON stops it; each bypass of §6.6 by name; the check passes at
+  `per_call` for both runtimes and removes its workspaces, fails for an agent
+  from npm before anything runs, unguarded, unmarked, leaking, and with no
+  server; a Windows command line splits as it splits it.
+- **Symphony**, with a stand-in `symphony` and `codex app-server` playing
+  `be10a1b`: connect marks the line beside the person's words, again changes
+  nothing, disconnect leaves the file byte for byte (also with no
+  `codex.command` or no `codex:`) and keeps a change of the person's; a file
+  not Symphony's stops it; workflows found from `/proc`, here and in served
+  repositories; each bypass of §6.7 by name; the login file fixed and cleaned;
+  the check passes at `per_call`, fails without the mark before Symphony
+  starts, unguarded, unmarked, leaking or misattributed, when Symphony stops at
+  start, and on time; the version of a release and of the escript; not looked
+  for on Windows.
+- **Gas Town**, with stand-ins `gt`, `bd`, `tmux`: the version and Graphite's
+  `gt`; `GT_COMMAND`; the town; directives written beside the person's and
+  taken out; each bypass of §6.8 by name, from `/proc` too; accounts' homes;
+  connect, check through both runtimes and disconnect end to end; a check that
+  fails unguarded, unmarked, leaked, elsewhere, stuck, without a rig or `bd`.
+- **Claude Squad**, with a stand-in `cs` at 1.0.20 and a `tmux` that plays it:
+  connect adds the work tools and the shim beside the person's words, keeps
+  the mode, and `disconnect` leaves the file as it was or keeps words added
+  since; not JSON stops it; each bypass of §6.9 by name; a home of a program
+  or of tmux gets hooks; the check passes at `per_call` for both runtimes,
+  fails unguarded, unmarked, leaking or past the shim, does not wait for an
+  agent that asks, refuses while Claude Squad runs, and leaves no session,
+  worktree or daemon; the launcher from `TMUX` and `PWD`.
+- For each of these five: `work mcp --from <tool>` submits as it and is
+  refused when `outside.from` does not name it; the console's `tool_connect`
+  with `runtimes` and `tool_disconnect` run its steps; on a machine where it
+  is installed and signed in, the check at the tested version is in the
+  release checklist.
 - **Gnomish**: the executor in a two-stage pipeline (axor, then Gnomish's
   `command` check) completes, fails as `quality` and as `infrastructure` (in
   the container, without the host binding); the image refuses a call without a
@@ -759,6 +1054,12 @@ The plane and the console:
   sends `tool_disconnect`; the factory settings' "T3 Code" tick signs
   `from: ["t3code"]`; the board says "from T3 Code" and Sessions "Codex via T3
   Code".
+- The same for `paseo` (Paseo), `vibekanban` (Vibe Kanban), `symphony`
+  (Symphony; Add guards Codex only, `{tool: symphony, runtimes: ["codex"]}`),
+  `gastown` (Gas Town) and `claudesquad` (Claude Squad): each a tool, a
+  launcher and an `outside.from` word, its row showing `axor-wrap tools connect
+  <tool>`, Add sending `{tool, runtimes}`, the board "from <name>" and Sessions
+  "via <name>".
 
 ## 15. What an attacker gets
 
@@ -778,9 +1079,10 @@ The plane and the console:
 ## 16. Not done
 
 - Legion as a caller of axor: it needs a harness adapter in Legion's own code.
-- Orca, bb and T3 Code as engines under axor: they would start the same CLIs axor starts.
-- Other tools (Paseo, Emdash, Claude Squad, Gas Town, Symphony): each
-  needs an adapter on §5 or §11, and is not specified here.
+- Orca, bb, T3 Code, Paseo, Vibe Kanban, Gas Town and Claude Squad as engines
+  under axor: they would start the same CLIs axor starts. Symphony takes work
+  only from a tracker.
+- Emdash: it needs an adapter on §5 or §11, and is not specified here.
 - Cloud agents (Copilot coding agent, cloud Codex or Claude Code): no process
   on this computer to guard; their pull requests pass only the repository's own
   checks.

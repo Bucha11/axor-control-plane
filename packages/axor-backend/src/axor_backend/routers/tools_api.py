@@ -1,6 +1,7 @@
 """The person's own tools on their computers (docs/outside-tools-v0.1.md §12.1).
 
-Each computer says in its heartbeat which of Orca, bb, T3 Code, Gnomish and Legion it
+Each computer says in its heartbeat which of Orca, bb, T3 Code, Paseo, Vibe Kanban,
+Symphony, Gas Town, Claude Squad, Gnomish and Legion it
 has, and which command engines, with their versions, whether a version was
 tested, the level of axor's guard there (§7), when it was last checked and what
 of axor is connected (routers/machines_api keeps the last list).
@@ -58,8 +59,9 @@ _NONCE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 CANARY_KEEP_S = 3600.0
 CANARY_MAX = 10_000
 CANARY_PER_MIN = 30
-TOOL_WORDS = {"orca": "Orca", "bb": "bb", "t3code": "T3 Code", "gnomish": "Gnomish",
-              "legion": "Legion"}
+TOOL_WORDS = {"orca": "Orca", "bb": "bb", "t3code": "T3 Code", "paseo": "Paseo",
+              "vibekanban": "Vibe Kanban", "symphony": "Symphony", "gastown": "Gas Town",
+              "claudesquad": "Claude Squad", "gnomish": "Gnomish", "legion": "Legion"}
 
 
 def tool_words(name: str) -> str:
@@ -191,8 +193,10 @@ async def tools(request: Request) -> dict:
             # Add and Remove from here: the owner's own computer, one that runs them
             "connects": not is_team(m["owner"]) and all(
                 k in (m["jobs"] or []) for k in TOOL_CHANGES),
-            # the agents there a guard can go into (Orca's, bb's and T3 Code's)
+            # the agents there a guard can go into (Orca's, bb's, T3 Code's and the like)
             "agents": [a for a in CHECK_RUNTIMES if a in (m["agents"] or [])],
+            # its system as it says it ("linux", "darwin", "windows"; null: not said)
+            "platform": m.get("platform"),
             "tools": [{**t, "connect": connect_command(t["name"]),
                        "wanted": wanted(m, t["name"]),
                        "low": any(level_rank(t["level"]) < level_rank(w["level"])

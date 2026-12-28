@@ -1,6 +1,6 @@
 // Your own tools added in Settings, with no terminal (docs/outside-tools-v0.1.md
 // §6, §8.3, §10, §11.3): Settings → Machines → Your tools lists each of Orca,
-// bb, T3 Code, Gnomish and Legion per computer; Add, Remove and Check again are machine
+// bb, T3 Code, Paseo, Vibe Kanban, Symphony, Gas Town, Claude Squad, Gnomish and Legion per computer; Add, Remove and Check again are machine
 // jobs that computer runs, their steps shown as they come; Orca's ask to trust
 // its plugin is answered from the page; Gnomish takes an image and whether its
 // project file changes; Legion only once its words were read. "Other tool"
@@ -60,7 +60,7 @@ test("Settings: Orca is added with the agents it guards, trusted from the page, 
   await m.beat([tool("orca"), tool("gnomish", { level: "contained" })]);
   await coding(page);
   await goHash(page, "settings?tab=machines");
-  await expect(page.getByText("YOUR TOOLS · Orca, bb, T3 Code, Gnomish, Legion and others")).toBeVisible();
+  await expect(page.getByText("YOUR TOOLS · Orca, bb, T3 Code, Paseo and others")).toBeVisible();
   const box = page.getByTestId(`your-tools-${m.id}`);
   await expect(box).toContainText(`KOMPUTER-${tag}`);
   // one that is not there: one line, and nothing else
@@ -161,6 +161,47 @@ test("Settings and Tools: T3 Code is added with the agents it guards, and remove
   expect([off.kind, off.spec]).toEqual(["tool_disconnect", { tool: "t3code" }]);
 });
 
+test("Settings: Paseo, Vibe Kanban, Symphony, Gas Town and Claude Squad show with their names; Add guards their agents", async ({ page, request }) => {
+  const tag = uniqueNode("five").replace(/[^a-z0-9]/g, "").slice(-14);
+  const m = computer(request, tag);
+  const five = [["paseo", "Paseo"], ["vibekanban", "Vibe Kanban"], ["symphony", "Symphony"],
+    ["gastown", "Gas Town"], ["claudesquad", "Claude Squad"]] as const;
+  await m.beat(five.map(([name]) => tool(name, { version: "0.3.1" })));
+  await coding(page);
+  await goHash(page, "settings?tab=machines");
+  for (const [name, words] of five) {
+    const id = `${m.id}-${name}`;
+    await expect(page.getByTestId(`settings-tool-${id}`)).toContainText(words);
+    await expect(page.getByTestId(`tool-connect-${id}`)).toHaveText(`axor-wrap tools connect ${name}`);
+  }
+  // Symphony runs Codex only: there is nothing else to tick
+  const sym = `${m.id}-symphony`;
+  await expect(page.getByTestId(`tool-runtime-${sym}-codex`)).toBeChecked();
+  await expect(page.getByTestId(`tool-runtime-${sym}-claude-code`)).toHaveCount(0);
+  const paseo = `${m.id}-paseo`;
+  await expect(page.getByTestId(`tool-runtime-${paseo}-claude-code`)).toBeChecked();
+  await page.getByTestId(`tool-add-${paseo}`).click();
+  const add = await m.next();
+  expect([add.kind, add.spec]).toEqual(["tool_connect", { tool: "paseo", runtimes: ["claude-code", "codex"] }]);
+  await m.finish(add.job_id, { state: "done", result: { level: "per_call", steps: [
+    { what: "paseo · claude-code: passed", done: true }] } });
+  await expect(page.getByTestId(`tool-steps-${paseo}-level`)).toHaveText("Now: every call checked");
+  await page.getByTestId(`tool-add-${sym}`).click();
+  const sj = await m.next();
+  expect([sj.kind, sj.spec]).toEqual(["tool_connect", { tool: "symphony", runtimes: ["codex"] }]);
+});
+
+test("Settings: Symphony on a Windows computer says it does not run there, and has no Add", async ({ page, request }) => {
+  const tag = uniqueNode("symw").replace(/[^a-z0-9]/g, "").slice(-14);
+  const m = computer(request, tag);
+  await m.beat([tool("symphony")], { platform: "windows" });
+  await coding(page);
+  await goHash(page, "settings?tab=machines");
+  const id = `${m.id}-symphony`;
+  await expect(page.getByTestId(`tool-windows-${id}`)).toHaveText("Symphony does not run on Windows.");
+  await expect(page.getByTestId(`tool-add-${id}`)).toHaveCount(0);
+});
+
 test("Settings: Gnomish takes its image and whether its project file changes; Legion needs its words read", async ({ page, request }) => {
   const tag = uniqueNode("gl").replace(/[^a-z0-9]/g, "").slice(-14);
   const m = computer(request, tag);
@@ -201,7 +242,7 @@ test("Settings: another tool is a command engine signed into a repository's fact
     agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
     repos: [{ path: "/home/ada/other", label: "other", skills: [], factory: factory("acme/other") },
             { path: `/home/ada/${slug}`, label: slug, skills: [], factory: factory(repo) }] }] } }));
-  await page.route("**/v1/tools", (r) => r.fulfill({ json: { machines: [], known: ["orca", "bb", "t3code", "gnomish", "legion"], levels: [] } }));
+  await page.route("**/v1/tools", (r) => r.fulfill({ json: { machines: [], known: ["orca", "bb", "t3code", "paseo", "vibekanban", "symphony", "gastown", "claudesquad", "gnomish", "legion"], levels: [] } }));
   await goHash(page, "settings?tab=machines");
   await expect(page.getByTestId("your-tools-none")).toBeVisible();
   const other = page.getByTestId("other-tool");
@@ -233,7 +274,7 @@ test("Settings: another tool is a command engine signed into a repository's fact
 test("Settings: a repository with no factory yet is told to turn one on", async ({ page }) => {
   await coding(page);
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [] } }));
-  await page.route("**/v1/tools", (r) => r.fulfill({ json: { machines: [], known: ["orca", "bb", "t3code", "gnomish", "legion"], levels: [] } }));
+  await page.route("**/v1/tools", (r) => r.fulfill({ json: { machines: [], known: ["orca", "bb", "t3code", "paseo", "vibekanban", "symphony", "gastown", "claudesquad", "gnomish", "legion"], levels: [] } }));
   await goHash(page, "settings?tab=machines");
   await expect(page.getByTestId("other-tool-no-factory")).toHaveText("Turn on a factory for a repository first.");
   await expect(page.getByTestId("other-tool-mcp")).toBeVisible();

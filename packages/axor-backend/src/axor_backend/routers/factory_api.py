@@ -47,7 +47,8 @@ _KEEP = ("repo", "check", "settings", "off", "error", "held", "today", "days", "
 ITEM = re.compile(r"^w-[a-z0-9]{4,32}$")
 SOURCES = ("github", "work")
 # who may submit (factory settings outside.from), or a name the settings give
-FROM = ("orca", "bb", "t3code", "gnomish", "cli", "mcp", "acp")
+FROM = ("orca", "bb", "t3code", "paseo", "vibekanban", "symphony", "gastown", "claudesquad",
+        "gnomish", "cli", "mcp", "acp")
 ASK_KINDS = ("go", "question", "allow")
 DELIVER = ("branch", "pr", "into")
 PAID = ("api", "subscription")

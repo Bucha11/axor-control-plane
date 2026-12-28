@@ -316,3 +316,46 @@ async def test_t3_code_is_added_for_the_agents_named_and_removed_alike(
     assert (change["kind"], change["level"], change["steps"]) == ("tool_connect", "per_call", steps)
     r = await _queue(c, me, "tool_disconnect", {"tool": "t3code"})
     assert r.status_code == 201 and r.json()["spec"] == {"tool": "t3code"}
+
+
+@pytest.mark.parametrize("name", ["paseo", "vibekanban", "gastown", "claudesquad"])
+async def test_the_tools_that_run_both_agents_are_added_for_the_agents_named(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey, name: str) -> None:  # noqa: F811
+    c = client
+    me, key = await _developer(c, priv, "ada")
+    row = {**ORCA, "name": name, "version": "0.3.1", "level": "none", "connected": []}
+    await _beat(c, key, tools=[row], jobs=KINDS, agents=["claude-code", "codex"])
+    for spec in ({"tool": name, "image": "x"}, {"tool": name, "approve": FP},
+                 {"tool": name, "runtimes": ["qwen-code"]}, {"tool": name.upper()}):
+        assert (await _queue(c, me, "tool_connect", spec)).status_code == 400, spec
+    r = await _queue(c, me, "tool_connect", {"tool": name, "runtimes": ["codex", "claude-code"]})
+    assert r.status_code == 201, r.text
+    assert r.json()["spec"] == {"tool": name, "runtimes": ["claude-code", "codex"]}
+    r = await _queue(c, me, "tool_disconnect", {"tool": name})
+    assert r.status_code == 201 and r.json()["spec"] == {"tool": name}
+
+
+async def test_symphony_guards_codex_only_and_not_on_windows(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    c = client
+    me, key = await _developer(c, priv, "ada")
+    row = {**ORCA, "name": "symphony", "version": "0.1.0", "level": "none", "connected": []}
+    await _beat(c, key, tools=[row], jobs=KINDS, agents=["claude-code", "codex"], platform="linux")
+    for runtimes in (["claude-code"], ["codex", "claude-code"]):
+        r = await _queue(c, me, "tool_connect", {"tool": "symphony", "runtimes": runtimes})
+        assert r.status_code == 400 and "codex" in r.json()["detail"], runtimes
+    r = await _queue(c, me, "tool_connect", {"tool": "symphony", "runtimes": ["codex"]})
+    assert r.status_code == 201 and r.json()["spec"] == {"tool": "symphony", "runtimes": ["codex"]}
+    await _beat(c, key, tools=[row], jobs=KINDS, agents=["codex"], platform="windows")
+    r = await _queue(c, me, "tool_connect", {"tool": "symphony", "runtimes": ["codex"]})
+    assert r.status_code == 400 and "Windows" in r.json()["detail"]
+
+
+async def test_a_tool_the_plane_does_not_know_is_still_refused(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    c = client
+    me, key = await _developer(c, priv, "ada")
+    await _beat(c, key, tools=[{**ORCA, "connected": []}], jobs=KINDS, agents=["claude-code"])
+    for spec in ({"tool": "cursor"}, {"tool": "cursor", "runtimes": ["claude-code"]},
+                 {"tool": "orca", "runtimes": ["claude-code", "qwen-code"]}):
+        assert (await _queue(c, me, "tool_connect", spec)).status_code == 400, spec
