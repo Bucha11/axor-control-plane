@@ -71,6 +71,7 @@ import { fromNodes, toSpec } from "../components/TreeBuilder";
 import SharedWithMe, { useSharedWithMe } from "../components/SharedWithMe";
 import SessionInfo from "../components/SessionInfo";
 import Recipes from "../components/Recipes";
+import { toolWords } from "../toolWords";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -130,9 +131,10 @@ function ModelEffort({ model, effort, pick }: { model?: string; effort?: string;
   );
 }
 
-export function agentWords(s: Pick<RemoteSession, "agent" | "provider" | "model">): string {
-  if (s.provider) return s.model ? `${s.provider} · ${s.model}` : s.provider;
-  return AGENT_LABEL[s.agent] ?? s.agent;
+export function agentWords(s: Pick<RemoteSession, "agent" | "provider" | "model" | "launcher">): string {
+  const via = s.launcher ? ` via ${toolWords(s.launcher)}` : "";
+  if (s.provider) return `${s.model ? `${s.provider} · ${s.model}` : s.provider}${via}`;
+  return `${AGENT_LABEL[s.agent] ?? s.agent}${via}`;
 }
 
 /** How long an ended session stays in the main list; after that it is under

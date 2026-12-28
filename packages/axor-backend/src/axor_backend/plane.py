@@ -1314,6 +1314,8 @@ async def build_excision(node_id: str, body: dict, request: Request) -> dict:
 
 
 _PROFILE_KINDS = ("agent", "coding", "tree")
+# the tools that may start a session of their own (docs/outside-tools-v0.1.md §8.1)
+LAUNCHERS = ("orca", "bb", "t3code", "gnomish", "legion")
 _PROVIDER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 _REGIONS = ("cn", "global", "local")
 
@@ -1411,6 +1413,11 @@ async def post_profile(node_id: str, body: dict, request: Request) -> dict:
         if kind == "coding" else ""
     # ...and every Claude Code session the provider it talks to and its region
     provider, region = _provider_of(body) if kind == "coding" else ("", "")
+    # which of the person's own tools started it (docs/outside-tools-v0.1.md
+    # §8.1): Sessions says "via Orca"; the last word wins, as the backend's
+    launcher = body.get("launcher") or ""
+    if launcher not in ("", *LAUNCHERS):
+        raise HTTPException(400, f"launcher is one of {', '.join(LAUNCHERS)}, or empty")
     job_of_key = getattr(principal, "job_id", None)
     if (kind == "coding" and body.get("job")) or job_of_key:
         # a job's agent (axor-wrap's AXOR_JOB): on a team runner, what it asks
@@ -1427,7 +1434,7 @@ async def post_profile(node_id: str, body: dict, request: Request) -> dict:
     await ctx.store.put_node_profile(node_id, kind, agent, developer, now(),
                                      repo=repo, repo_label=label if repo else "",
                                      parent=parent, test_bench=test_bench, backend=backend,
-                                     provider=provider, region=region)
+                                     provider=provider, region=region, launcher=launcher)
     # past the free plan, the session is kept but not shown or operated: the
     # answer says so, and the sidecar tells the developer in their own agent
     from axor_backend.ee.entitlements import (

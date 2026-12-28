@@ -12,6 +12,7 @@
 // they hold (useNodeName.ts reads that for them).
 import type { NodeInfo, RemoteHost, RemoteSession, RemoteStatus } from "./api";
 import { agentLabel } from "./agentName";
+import { toolWords } from "./toolWords";
 
 export const AGENT_WORDS: Record<string, string> = {
   "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code",
@@ -80,7 +81,7 @@ export function sessionOfNode(id: string, hosts: RemoteHost[] | null | undefined
 export interface NodeLabel {
   /** the first line: what it works on */
   name: string;
-  /** "Claude Code", "Claude Code · DeepSeek · deepseek-flash" ("" for a production agent) */
+  /** "Claude Code", "Claude Code · DeepSeek · deepseek-flash", "Claude Code via Orca" ("" for a production agent) */
   agent: string;
   /** "KOMPUTER (WSL)" ("" when unknown) */
   machine: string;
@@ -110,7 +111,9 @@ export function describeNode(id: string, node: Pick<NodeInfo, "profile"> | null 
   const family = pr?.agent || parsed?.agent || "";
   const family_words = AGENT_WORDS[family] ?? (family || "coding agent");
   const provider = s?.provider ? (s.model ? `${s.provider} · ${s.model}` : s.provider) : pr?.backend || "";
-  const agent = provider ? `${family_words} · ${provider}` : family_words;
+  // started by one of the person's own tools (its profile's launcher, or the laptop's frame)
+  const launcher = s?.launcher || pr?.launcher || "";
+  const agent = `${provider ? `${family_words} · ${provider}` : family_words}${launcher ? ` via ${toolWords(launcher)}` : ""}`;
   const names = (hosts ?? []).map((h) => h.host);
   const machine = found?.host.host || (parsed ? machineWords(parsed.machine, names) : pr?.runner?.host || "");
   const folder = s ? (s.title || basename(s.cwd || "")) : pr?.repo_label || "";
