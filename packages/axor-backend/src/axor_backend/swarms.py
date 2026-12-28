@@ -614,11 +614,13 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
 
 
     if not isinstance(body, dict) or body.get("kind") not in (
-            "spec", "command", "launch", "finish", "factory", "go"):
+            "spec", "command", "launch", "finish", "factory", "go", "route"):
         raise ValueError("a signing request is {kind: spec | command | launch | finish | "
-                         "factory | go, ...}")
+                         "factory | go | route, ...}")
     item: dict[str, Any]
-    if body["kind"] == "factory":
+    if body["kind"] == "route":              # a new version of its checkpoints, over the one walked
+        item = {"kind": "route", "gates": _gates(body.get("gates"))}
+    elif body["kind"] == "factory":
         item = _factory(body)
     elif body["kind"] == "go":               # an issue the factory waits with goes on
         n, work = body.get("issue"), body.get("item")
@@ -669,6 +671,90 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
     rid = uuid.uuid4().hex[:12]
     waiting.append({"id": rid, "status": "pending", "asked_at": now, **item})
     return rid
+
+
+ROUTES_MAX = 20                # versions of a swarm's checkpoints kept
+_WORLD = ("tests_pass", "test_fails_at_base", "file_exists")
+_SCHEMAS = ("yesno", "number", "path", "enum")
+
+
+def _gates(gates: Any) -> list[dict[str, Any]]:  # noqa: ANN401
+    """Checkpoints as the console wrote them: their shape. Whether they hold is
+    the signer's word (agents/checkpoints.held), and the kernel's when it walks them."""
+    if not isinstance(gates, list) or not 1 <= len(gates) <= 5:
+        raise ValueError("a route is 1 to 5 checkpoints, in order")
+    return [_gate(g) for g in gates]
+
+
+def _words(v: Any, most: int) -> str:  # noqa: ANN401
+    if not isinstance(v, str) or not v.strip() or len(v) > most or not v.isprintable():
+        raise ValueError(f"a checkpoint's words are one line of at most {most} characters")
+    return v.strip()
+
+
+def _gate(g: Any) -> dict[str, Any]:  # noqa: ANN401
+    if not isinstance(g, dict) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(g.get("id") or "")):
+        raise ValueError("a checkpoint has an id of letters, digits, - and _")
+    world = g.get("world")
+    if not isinstance(world, list) or not 1 <= len(world) <= 4 or any(
+            not isinstance(w, dict) or w.get("kind") not in _WORLD
+            or not isinstance(w.get("args", {}), dict) for w in world):
+        raise ValueError(f"checkpoint {g['id']}: checked by one to four of {', '.join(_WORLD)}")
+    qs = g.get("questions") or []
+    if not isinstance(qs, list) or len(qs) > 3 or any(
+            not isinstance(q, dict) or q.get("schema") not in _SCHEMAS for q in qs):
+        raise ValueError(f"checkpoint {g['id']}: up to three questions, each answered as "
+                         f"one of {', '.join(_SCHEMAS)}")
+    attempts = g.get("attempts", 2)
+    if not isinstance(attempts, int) or isinstance(attempts, bool) or not 1 <= attempts <= 10:
+        raise ValueError(f"checkpoint {g['id']}: 1 to 10 attempts")
+    return {"id": g["id"], "goal": _words(g.get("goal"), 400),
+            "world": [{"kind": w["kind"], "args": {str(k): _words(v, 300)
+                                                   for k, v in (w.get("args") or {}).items()}}
+                      for w in world],
+            "outputs": [{"name": _words(o.get("name"), 40), "kind": o.get("kind")}
+                        for o in g.get("outputs") or []
+                        if isinstance(o, dict) and o.get("kind") in ("test", "file")],
+            "questions": [_question(i, q) for i, q in enumerate(qs)],
+            "attempts": attempts, **({"ask": False} if g.get("ask") is False else {})}
+
+
+def _question(i: int, q: dict[str, Any]) -> dict[str, Any]:
+    return {"id": f"q{i}", "text": _words(q.get("text"), 300), "schema": q["schema"],
+            "expected": _words(str(q.get("expected") or ""), 200),
+            **({"choices": [_words(c, 100) for c in q.get("choices") or []]}
+               if q["schema"] == "enum" else {}),
+            **({"sure": True} if q.get("sure") is True else {})}
+
+
+def take_route(doc: dict[str, Any], env: Any, now: float,  # noqa: ANN401
+               *, verify: bool = True) -> str | None:
+    """A version of a swarm's checkpoints its owner signed. Over which version
+    it goes, the swarm's own computer says (axor_core.kernel.route.revise)."""
+    from axor_core.contracts.route import Route
+
+    try:
+        body = env["doc"]["body"]
+    except (TypeError, KeyError):
+        return "a route is a signed document {doc, chain}"
+    if body.get("kind") != "route" or not body.get("run_id") or not body.get("previous"):
+        return "not a version of a route: it names the run and the version it replaces"
+    try:
+        Route.from_body(body.get("route") or {})
+    except ValueError as exc:
+        return f"not a route: {exc}"
+    if verify:
+        trust = trust_of(doc, now)
+        if trust is None or _stands(doc, "spec", now) is None:
+            return "the route was not taken: the spec in force is not signed; sign it again"
+        got = sd.holds(trust, env, int(now))
+        if isinstance(got, str):
+            return f"the route was not taken: {got}"
+        if not sd.within(body.get("namespace"), doc["spec"]["doc"]["body"]["namespace"]):  # noqa: E501
+            return "the route was not taken: it is outside the swarm's namespace"
+    kept = [*(doc.get("routes") or []), {"doc": env["doc"], "chain": env.get("chain")}]
+    doc["routes"] = kept[-ROUTES_MAX:]
+    return None
 
 
 def _spec(spec: Any, swarm: str) -> tuple[dict[str, Any], Any]:  # noqa: ANN401
@@ -758,7 +844,7 @@ def documents(doc: dict[str, Any]) -> dict[str, Any]:
     """What the operator signed, as signed: for the client's signer and for
     axor Keys to show a change against."""
     return {"spec": doc.get("spec"), "commands": doc.get("commands", []),
-            "org": doc.get("org"), "ceiling": doc.get("ceiling")}
+            "org": doc.get("org"), "ceiling": doc.get("ceiling"), "routes": doc.get("routes") or []}
 
 
 def for_host(doc: dict[str, Any], host: str, after: int) -> list[dict[str, Any]]:
