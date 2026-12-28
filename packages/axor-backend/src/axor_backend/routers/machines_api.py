@@ -114,7 +114,7 @@ MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
 KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share",
-         "recipe_draft", "program_plan", "tool_check", "tool_connect", "tool_disconnect")
+         "recipe_draft", "tool_check", "tool_connect", "tool_disconnect")
 # what a machine may offer beyond jobs: remote sessions; trees with recipes
 # (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1);
 # a tree's attempts each in a git worktree of its own (tree_worktrees)
@@ -128,7 +128,6 @@ _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
               "skill_check": "skill checks", "skill_try": "skill tries",
               "skill_share": "skill sharing", "recipe_draft": "recipes from words",
-              "program_plan": "checkpoints for a swarm's work",
               "tool_check": "checks of your tools",
               "tool_connect": "adding your tools from here",
               "tool_disconnect": "removing your tools from here"}
@@ -1235,8 +1234,6 @@ async def queue_job(body: dict, request: Request) -> dict:
         spec = _setup_health_spec(raw, machine)
     elif kind == "recipe_draft":
         spec = _recipe_draft_spec(raw)
-    elif kind == "program_plan":
-        spec = _program_plan_spec(raw, machine)
     elif kind == "tool_check":
         spec = _tool_check_spec(raw, machine)
     elif kind == "tool_connect":
