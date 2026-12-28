@@ -354,7 +354,8 @@ test("New swarm: a colleague's computer is asked for, said yes to, ticked and re
   let near: object[] = [], asks: object[] = [];
   const posted: Record<string, unknown> = {};
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [
-    { ...base, machine_id: "m1", host: "ada-mac", yours: true, repos: [{ path: "/home/ada/app", label: "acme/app", skills: [], neighbours: near }] },
+    { ...base, machine_id: "m1", host: "ada-mac", yours: true, repos: [{ path: "/home/ada/app", label: "acme/app", skills: [], neighbours: near },
+      { path: "/home/ada/web", label: "acme/web", skills: [], neighbours: near }] },
     { ...base, machine_id: "m2", host: "bob-linux", yours: false, who: "bob@acme.dev", repos: [] },
     { ...base, machine_id: "m3", host: "old-pc", yours: false, who: "eve@acme.dev", capabilities: [], repos: [] }] } }));
   const ask = { id: "r1", side: "from", who: "bob@acme.dev", repo: "acme/app", machine_id: "m2", host: "bob-linux", asker_machine: "m1", asker_host: "ada-mac", name: "bob", why: "", at: 1 };
@@ -387,10 +388,18 @@ test("New swarm: a colleague's computer is asked for, said yes to, ticked and re
   await expect(bob).toContainText("up to 8 agents · Claude Code and Codex");
   await expect(bob.getByRole("checkbox")).toBeChecked();
   await expect(page.getByTestId("computer-ask-r1")).toHaveCount(0);
+  // another repository, and back: the ones that are there are ticked again
+  await page.getByTestId("swarm-build-pick").selectOption({ label: "acme/web" });
+  await expect(bob.getByRole("checkbox")).toBeChecked();
+  await page.getByTestId("swarm-build-pick").selectOption({ label: "acme/app" });
+  await expect(bob.getByRole("checkbox")).toBeChecked();
+  await page.getByTestId("swarm-build-check").fill("pytest -q");         // each repository has its own
   await page.getByTestId("swarm-build-on-codex").check();
   if (process.env.SHOT) {
-    await page.screenshot({ path: `${process.env.SHOT}/form-wide.png`, fullPage: true });
+    await page.setViewportSize({ width: 1280, height: 1360 });
+    await page.screenshot({ path: `${process.env.SHOT}/form-wide.png` });
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(500);
     await page.screenshot({ path: `${process.env.SHOT}/form-phone.png`, fullPage: true });
     await page.setViewportSize({ width: 1280, height: 900 });
   }

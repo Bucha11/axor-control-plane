@@ -196,7 +196,7 @@ export function SwarmBuild({ from }: { from?: string }) {
             onChange={(e) => setMost(e.target.value.trim())} /></Field>
         </div>
 
-        <Computers repo={work.repo} here={here} ticked={near} onTick={setNear} />
+        <Computers key={`${work.machine} ${work.checkout}`} repo={work.repo} here={here} ticked={near} onTick={setNear} />
 
         <details data-testid="swarm-build-more" style={{ marginTop: 22 }}>
           <summary style={{ cursor: "pointer", fontSize: 15, fontWeight: 600, padding: "8px 0" }}>More</summary>
