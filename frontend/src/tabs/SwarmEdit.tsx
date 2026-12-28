@@ -34,13 +34,16 @@ export function SwarmEdit({ swarm }: { swarm: string }) {
     .flatMap((r) => r.neighbours ?? []).map((n) => n.name))];
 
   useEffect(() => {
+    let gone = false;          // a later read (or a second one in dev) must not undo what was typed since
     api.swarmDocuments(swarm).then((d) => {
+      if (gone) return;
       const body = d.spec?.doc.body as unknown as Record<string, unknown> | undefined;
       if (!body) return setError("Nothing is signed for it yet: start it from New swarm.");
       const spec = Object.fromEntries(Object.entries(body).filter(([k]) => KEYS.includes(k)));
       if (L.isComposed(spec)) { setSigned(spec.templates); setDraft(L.draftOf(spec)); }
       else { setSigned({}); setJson(JSON.stringify(spec, null, 2)); }
-    }, (e: Error) => setError(errorWords(e.message)));
+    }, (e: Error) => { if (!gone) setError(errorWords(e.message)); });
+    return () => { gone = true; };
   }, [swarm]);
 
   const heading = `Change ${swarm}`, back = { label: swarm, to: `govern/swarm/live/${encodeURIComponent(swarm)}` };
