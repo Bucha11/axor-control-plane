@@ -5,14 +5,14 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.150 — 2026-12-28
 
 ### Added
 
-- **A colleague's computer is added in the console.** New swarm → Computers → "Add a colleague's computer": pick it, and the request waits in their Inbox. They choose how many agents at once, and which, and say yes on their computer; then you say yes on yours. Each computer shows in its own words what the yes does and signs with its own keys. The form lists the computers of a repository, says which are connected, and gives pieces only to the ticked ones. Either of the two ends it there. Needs the next axor-wrap on both.
+- **A colleague's computer is added in the console.** New swarm → Computers → "Add a colleague's computer": pick it, and the request waits in their Inbox. They choose how many agents at once, and which, and say yes on their computer; then you say yes on yours. Each computer shows in its own words what the yes does and signs with its own keys. The form lists the computers of a repository, says which are connected, and gives pieces only to the ticked ones. Either of the two ends it there. Needs axor-wrap 0.5.110 on both.
 - **No VPN and no open port between them.** The two computers talk through the Control Plane, sealed for each other: it sees which talk, when and how much, and not what. It holds what is on its way in memory, so run one `axor-backend` process, as before.
 - **Claude Code and Codex in one swarm.** Tick both, each with its model, and say which leads. The factory's settings have the same.
-- **Lanes: you say who works, where, how many and for how many tokens; the lead only says what is done.** New swarm shows the lanes that come of what you ticked, each with its number of agents, its tokens and its computers. "Change the lanes" opens the rest: a model for each lane, the files its agents may write, the order of computers, which lanes start others, and files that only one lane may have. The lead puts a piece in a lane and cannot change what the lane is, whatever a task or a file tells it. Needs the next axor-core and axor-wrap.
+- **Lanes: you say who works, where, how many and for how many tokens; the lead only says what is done.** New swarm shows the lanes that come of what you ticked, each with its number of agents, its tokens and its computers. "Change the lanes" opens the rest: a model for each lane, the files its agents may write, the order of computers, which lanes start others, and files that only one lane may have. The lead puts a piece in a lane and cannot change what the lane is, whatever a task or a file tells it. Needs axor-wrap 0.5.110.
 - **Who works in which lane is on the page of the work**, with the tokens each lane took and what the lead asked for and did not get. The tree names each agent's lane and computer.
 - **A swarm at work can be changed.** Its agents and controls lowers, holds or stops the whole or one lane; "Change" makes a new version, which may also raise and add. The work goes on.
 - **Tokens in all** for a new swarm: 500,000 for each agent at once unless you say otherwise.
