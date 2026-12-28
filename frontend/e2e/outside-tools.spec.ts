@@ -113,50 +113,52 @@ async function machines(page: Page, repo: string, yours: boolean) {
 test("Factory: work from Orca is on the board with its source and level; its go is signed on the computer", async ({ page, request }) => {
   const slug = uniqueNode("tools").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
   const repo = `acme/${slug}`, board = `acme-${slug}`;
+  // ids of this run: a backend kept from an earlier run must not show its items here
+  const tag = slug.replace(/[^a-z0-9]/g, "").slice(-12), A = `w-a${tag}`, B = `w-b${tag}`; const N = 1000 + Math.floor(Math.random() * 90000);
   await coding(page);
   await machines(page, repo, true);
   const t = now();
   const post = () => request.post(`${BACKEND}/v1/factory/${board}/report`, { data: boardOf(repo, [
-    { ...base, source: "work", item: "w-7f3a2c", from: "orca", level: "per_call", outside: true, stage: "waiting", at: t - 60,
-      asks: [{ id: "a1", kind: "go", text: "A swarm waits for your go.", by: "axor" }], branch: "axor/work/w-7f3a2c", deliver: "branch" },
-    { ...base, source: "work", item: "w-9b1e4d", from: "gnomish", level: "contained", stage: "working", way: "tree", round: 1, at: t - 300, tree: [
+    { ...base, source: "work", item: A, from: "orca", level: "per_call", outside: true, stage: "waiting", at: t - 60,
+      asks: [{ id: "a1", kind: "go", text: "A swarm waits for your go.", by: "axor" }], branch: `axor/work/${A}`, deliver: "branch" },
+    { ...base, source: "work", item: B, from: "gnomish", level: "contained", stage: "working", way: "tree", round: 1, at: t - 300, tree: [
       { ...leaf, id: "root", parent: "", kind: "root", name: "root", does: "all", paths: ["**"], at: t - 300 },
       { ...leaf, id: "ui", parent: "root", kind: "leaf", name: "ui", does: "The dark theme", at: t - 200, engine: "legion", level: "result", counted: false, paid: "api" }] },
-    { ...base, issue: 21, title: "Fix login", stage: "working", way: "tree", round: 1, at: t - 100 }]) });
+    { ...base, issue: N, title: "Fix login", stage: "working", way: "tree", round: 1, at: t - 100 }]) });
   expect((await post()).status()).toBe(200);
   await goHash(page, "factory");
   // waits for a go: with what it came from and what held
-  await expect(page.getByTestId("factory-you").getByTestId("factory-issue-w-7f3a2c")).toBeVisible();
-  await expect(page.getByTestId("factory-source-w-7f3a2c")).toHaveText("from Orca");
-  await expect(page.getByTestId("factory-level-w-7f3a2c")).toHaveText("every call checked");
-  await expect(page.getByTestId("factory-source-w-9b1e4d")).toHaveText("from Gnomish");
-  await expect(page.getByTestId("factory-level-w-9b1e4d")).toHaveText("in its box");
-  await expect(page.getByTestId("factory-source-21")).toHaveText("#21");
-  await expect(page.getByTestId("factory-level-21")).toHaveCount(0);
+  await expect(page.getByTestId("factory-you").getByTestId(`factory-issue-${A}`)).toBeVisible();
+  await expect(page.getByTestId(`factory-source-${A}`)).toHaveText("from Orca");
+  await expect(page.getByTestId(`factory-level-${A}`)).toHaveText("every call checked");
+  await expect(page.getByTestId(`factory-source-${B}`)).toHaveText("from Gnomish");
+  await expect(page.getByTestId(`factory-level-${B}`)).toHaveText("in its box");
+  await expect(page.getByTestId(`factory-source-${N}`)).toHaveText(`#${N}`);
+  await expect(page.getByTestId(`factory-level-${N}`)).toHaveCount(0);
 
-  await page.getByTestId("factory-issue-w-7f3a2c").click();
-  await expect(page).toHaveURL(new RegExp(`#/factory/${board}/w-7f3a2c$`));
+  await page.getByTestId(`factory-issue-${A}`).click();
+  await expect(page).toHaveURL(new RegExp(`#/factory/${board}/${A}$`));
   await expect(page.getByTestId("factory-stage")).toHaveText("waits for a go");
   await expect(page.getByTestId("factory-issue-source")).toHaveText("from Orca");
   await expect(page.getByTestId("factory-asks")).toContainText("Your go A swarm waits for your go.");
-  await expect(page.getByTestId("factory-issue")).toContainText("axor/work/w-7f3a2c");
+  await expect(page.getByTestId("factory-issue")).toContainText(`axor/work/${A}`);
   await expect(page.getByRole("link", { name: "The issue" })).toHaveCount(0);
   await page.getByTestId("factory-go-ask").click();
   await expect(page.getByTestId("factory-go")).toContainText(`axor-wrap keys sign factory-acme-${slug}`);
   const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-${slug}`)).json()).requests.slice(-1);
-  expect(asked).toMatchObject({ kind: "go", repo, item: "w-7f3a2c" });
+  expect(asked).toMatchObject({ kind: "go", repo, item: A });
   expect(asked.issue).toBeUndefined();
 
   // an engine leaf: its engine, its level, tokens it did not count, paid by API key
   await goHash(page, "factory");
-  await page.getByTestId("factory-issue-w-9b1e4d").click();
+  await page.getByTestId(`factory-issue-${B}`).click();
   await expect(page.getByTestId("factory-engine-ui")).toHaveText("by Legion");
   await expect(page.getByTestId("factory-engine-level-ui")).toHaveText("only the result checked");
   await expect(page.getByTestId("factory-node-ui")).toContainText("tokens not counted · paid by API key");
   await page.getByTestId("factory-prune-ui").click();
   await page.getByTestId("factory-stop").click();
   expect((await (await post()).json()).do).toEqual([
-    expect.objectContaining({ item: "w-9b1e4d", act: "stop" })]);
+    expect.objectContaining({ item: B, act: "stop" })]);
 });
 
 test("Factory: work from your tools waits for its computer's owner; nobody else gets the go", async ({ page, request }) => {

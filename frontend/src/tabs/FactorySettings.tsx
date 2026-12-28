@@ -220,7 +220,8 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
         <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "0 0 4px" }}>Orca, bb or Gnomish hand work to this factory. What they send is outside text until you give the go.</p>
         <div style={two}>{FROM.map(([f, words]) => (
           <Tick key={f} testId={`factory-from-${f}`} label={words} on={out.from.includes(f)}
-            onChange={(on) => setO({ from: tick(out.from, f, on, FROM.map(([x]) => x)) })} />))}</div>
+            onChange={(on) => { const from = tick(out.from, f, on, FROM.map(([x]) => x));
+                setO(from.includes("gnomish") ? { from } : { from, deliver: out.deliver.filter((d) => d !== "into") }); }} />))}</div>
         {out.from.length > 0 && <>
           <p style={{ fontSize: 14, fontWeight: 600, margin: "12px 0 0" }}>Ways they may ask for</p>
           {OUT_WAYS.map(([w, words]) => (
@@ -237,9 +238,10 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
               onChange={(e) => { setItemCap(e.target.value); setO({ tokens_item: tokens(e.target.value) }); }} /></Field>
           </div>
           <p style={{ fontSize: 14, fontWeight: 600, margin: "12px 0 0" }}>Their work comes back as</p>
-          <div style={two}>{([["branch", "A branch here"], ["pr", "A pull request"]] as const).map(([d, words]) => (
+          <div style={two}>{([["branch", "A branch here"], ["pr", "A pull request"], ["into", "Into Gnomish's stage"]] as const)
+            .filter(([d]) => d !== "into" || out.from.includes("gnomish")).map(([d, words]) => (
             <Tick key={d} testId={`factory-deliver-${d}`} label={words} on={out.deliver.includes(d)}
-              onChange={(on) => setO({ deliver: tick(out.deliver, d, on, ["branch", "pr"]) })} />))}</div>
+              onChange={(on) => setO({ deliver: tick(out.deliver, d, on, ["branch", "pr", "into"]) })} />))}</div>
         </>}
         <Field label="Least guard their work may run under" hint={LEVELS.find(([l]) => l === out.level)?.[3]}>
           <select data-testid="factory-out-level" style={input} value={out.level} onChange={(e) => setO({ level: e.target.value as FactoryOutside["level"] })}>

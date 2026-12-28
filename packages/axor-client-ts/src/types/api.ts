@@ -1240,7 +1240,7 @@ export interface FactoryOutside {
   at_once: number;
   /** a ceiling per item; 0: the factory's tokens_issue */
   tokens_item: number;
-  deliver: ("branch" | "pr")[];
+  deliver: ("branch" | "pr" | "into")[];
   /** work guarded less than this is refused before it starts */
   level: Exclude<ToolLevel, "none">;
 }
