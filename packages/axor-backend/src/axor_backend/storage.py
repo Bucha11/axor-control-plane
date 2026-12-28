@@ -452,6 +452,9 @@ node_profiles = Table(
     # {state: paused | stopped | running, cap, by, device, ts} — never the
     # node's desired state, which is what an operator signed
     Column("held", _JSON, nullable=True),
+    # which of the person's own tools started it ("orca", "bb", "t3code", "gnomish",
+    # "legion"; "" for none or unknown): Sessions says "via Orca" (0063)
+    Column("launcher", String(16), nullable=False, server_default=""),
 )
 
 # Agent tree runs (axor-wrap `tree run`): the latest snapshot of each run —
@@ -777,6 +780,9 @@ machines = Table(
     Column("running", Integer, nullable=True),
     Column("quiet_ts", String(40), nullable=True),
     Column("back_ts", String(40), nullable=True),
+    # the person's own tools there (Orca, bb, T3 Code, Gnomish, Legion, command
+    # engines), a JSON list its last heartbeat that said them gave (0063)
+    Column("tools", Text, nullable=True),
 )
 
 # What a person has seen of a laptop session: its `finished` (the laptop's
@@ -2179,7 +2185,8 @@ class Store:
                              platform: str | None = None,
                              capabilities: list[str] | None = None,
                              accounts: list[dict[str, Any]] | None = None,
-                             running: int | None = None) -> bool:
+                             running: int | None = None,
+                             tools: list[dict[str, Any]] | None = None) -> bool:
         """One heartbeat, kept: False when the machine id is another owner's.
 
         One statement (INSERT … ON CONFLICT DO UPDATE): a new machine's first
@@ -2200,7 +2207,10 @@ class Store:
                       # a heartbeat that does not count its sessions (the
                       # worker's) leaves the count the host's gave; any
                       # heartbeat ends a quiet spell
-                      quiet_ts=None, **({} if running is None else {"running": running}))
+                      quiet_ts=None, **({} if running is None else {"running": running}),
+                      # a heartbeat that does not say its tools (the sessions
+                      # host's) leaves the ones the daemon's said
+                      **({} if tools is None else {"tools": json.dumps(tools)}))
         async with self.engine.begin() as conn:
             upsert = pg_insert if conn.dialect.name == "postgresql" else sqlite_insert
             stmt = upsert(machines).values(org_id=org, machine_id=machine_id, **values)
@@ -2221,7 +2231,8 @@ class Store:
                 "capabilities": None if r.capabilities is None else json.loads(r.capabilities),
                 "accounts": json.loads(r.accounts or "[]"),
                 "account_settings": json.loads(r.account_settings or "{}"),
-                "running": r.running, "quiet_ts": r.quiet_ts, "back_ts": r.back_ts}
+                "running": r.running, "quiet_ts": r.quiet_ts, "back_ts": r.back_ts,
+                "tools": None if r.tools is None else json.loads(r.tools)}
 
     async def mark_machine_quiet(self, machine_id: str, ts: str, last_seen: str) -> bool:
         """Claim this silence: False when it was claimed already, or the
@@ -3584,7 +3595,8 @@ class Store:
                                developer: str, ts: str, repo: str = "",
                                repo_label: str = "", parent: str = "",
                                test_bench: bool = False, backend: str = "",
-                               provider: str = "", region: str = "") -> None:
+                               provider: str = "", region: str = "",
+                               launcher: str = "") -> None:
         """First word wins: a node is what it said it was when it first
         reported, so a later profile cannot move it out of the fleet count.
         The repository is the exception — it is not metered, and a session
@@ -3594,7 +3606,8 @@ class Store:
         for attempt in (1, 2):
             try:
                 await self._put_node_profile(node_id, kind, agent, developer, ts, repo, repo_label,
-                                             parent, test_bench, backend, provider, region)
+                                             parent, test_bench, backend, provider, region,
+                                             launcher)
                 return
             except IntegrityError:
                 if attempt == 2:
@@ -3603,9 +3616,12 @@ class Store:
     async def _put_node_profile(self, node_id: str, kind: str, agent: str, developer: str,
                                 ts: str, repo: str, repo_label: str, parent: str = "",
                                 test_bench: bool = False, backend: str = "",
-                                provider: str = "", region: str = "") -> None:
+                                provider: str = "", region: str = "",
+                                launcher: str = "") -> None:
         org = current_org_id()
         where = {"provider": provider, "region": region} if provider else {}
+        if launcher:
+            where["launcher"] = launcher           # the session's own last word
         async with self.engine.begin() as conn:
             held = (await conn.execute(select(node_profiles.c.node_id, node_profiles.c.repo,
                                               node_profiles.c.kind).where(
@@ -3675,7 +3691,8 @@ class Store:
                             **({"provider": r.provider, "region": r.region} if r.provider else {}),
                             **({"session": r.session} if r.session else {}),
                             **({"usage": r.usage} if r.usage else {}),
-                            **({"held": r.held} if r.held else {})}
+                            **({"held": r.held} if r.held else {}),
+                            **({"launcher": r.launcher} if r.launcher else {})}
                 for r in rows}
 
     async def set_node_held(self, node_id: str, held: dict[str, Any]) -> bool:

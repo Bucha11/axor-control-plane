@@ -282,12 +282,13 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await expect(page.getByTestId("factory-you")).toContainText("Which login, web or phone?");
   await expect(page.getByTestId("factory-back-13")).toContainText("CI on GitHub was red: CI is red: test (3.10)");
   await expect(page.getByTestId("factory-sources")).toContainText("docs/old.md");
-  await expect(page.getByTestId("factory-checked")).toHaveText("pytest -q");
+  // a board of another spec may share the plane: this one's row
+  await expect(page.getByTestId(`factory-repo-${board}`).getByTestId("factory-checked")).toHaveText("pytest -q");
   await page.getByTestId("factory-past").locator("summary").click();
   await expect(page.getByTestId("factory-ways-tree")).toHaveText("Tree1 of 2200k20 min1.51.500.5");      // the one from before it was counted is left out
   await expect(page.getByTestId("factory-ways-swarm")).toHaveText("Swarm1 of 1700k20 min4210");
   await expect(page.getByTestId("factory-past")).toContainText("30 min of work · 300k tokens · 2 agents · came back 3× · mended 1× after its PR · others' commits too");
-  await page.getByTestId("factory-pause").click();
+  await page.getByTestId(`factory-repo-${board}`).getByTestId("factory-pause").click();
   await expect(page.getByTestId("factory-repos")).toContainText("paused");
   await page.getByTestId("factory-issue-13").click();
   await expect(page.getByTestId("factory-log")).toContainText("Round 2");
@@ -351,7 +352,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await goHash(page, "swarms");
   await page.reload();
   await goHash(page, "factory");
-  await page.getByTestId("factory-change").click();
+  await page.getByTestId(`factory-repo-${board}`).getByTestId("factory-change").click();
   await expect(page.getByTestId("factory-on")).toBeDisabled();
   await page.getByTestId("factory-mode-swarm").check();
   await page.getByTestId("factory-on").click();

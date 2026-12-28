@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 from dataclasses import dataclass
 
@@ -340,6 +341,13 @@ _OPEN_ROUTES: tuple[tuple[str, str], ...] = (
     ("HEAD", "/v1/healthz"),
     ("HEAD", "/v1/share/"),
 )
+# Open on one exact shape only, not on a prefix: the page a tool check fetches
+# (routers/tools_api, `/v1/tools/canary/{nonce}`) — an agent fetching it holds
+# no credential of ours. Its `/seen`, one segment further, stays the machine's.
+_OPEN_EXACT: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("GET", re.compile(r"/v1/tools/canary/[^/]+")),
+    ("HEAD", re.compile(r"/v1/tools/canary/[^/]+")),
+)
 
 
 # Reads an agent's own credential (ingest) must reach for its tools to work.
@@ -357,6 +365,8 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/swarms/", "/documents"),     # ...and the signer what the operator signed
     ("/v1/neighbours/", ""),           # a request about a neighbour, for the two computers
     ("/v1/programs/", ""),             # a program run's laptop: its version, and the Stop
+    # a tool check's machine: whether the page its agent was to fetch was read
+    ("/v1/tools/canary/", "/seen"),
     ("/v1/remote/hosts/", "/pairings"),  # ...and the pairings waiting for its answer
 )
 _AGENT_READ_PREFIXES: tuple[str, ...] = (
@@ -403,7 +413,8 @@ def is_open(method: str, path: str) -> bool:
     return any(
         method == open_method and path.startswith(prefix)
         for open_method, prefix in _OPEN_ROUTES
-    )
+    ) or any(method == open_method and shape.fullmatch(path)
+             for open_method, shape in _OPEN_EXACT)
 
 
 # The only routes a browser opens DIRECTLY, where no Authorization header is

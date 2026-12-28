@@ -18,7 +18,8 @@ import type {
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, NeighbourAsk, SwarmView, FactoryBoard, ProgramRow, ProgramView, SwarmSpecBody, SwarmAsk, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
   Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
-  PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts
+  PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts,
+  ToolsView, ToolCheckSpec, ToolConnectSpec, ToolDisconnectSpec
 } from "./types/index.ts";
 import { commandRefusal } from "./errors.ts";
 import { withHeader } from "./http.ts";
@@ -240,7 +241,8 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     factoryPause: (board: string, paused: boolean) => af(`/v1/factory/${encodeURIComponent(board)}/pause`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paused }) }).then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
     /** stop: the whole issue; prune: one agent of its lead's tree (`node`) and all below it. */
-    factoryAsk: (board: string, issue: number, act: "stop" | "prune", node?: string) => af(`/v1/factory/${encodeURIComponent(board)}/issues/${issue}`,
+    /** `issue`: an issue's number, or the id of work from your own tools (w-…) */
+    factoryAsk: (board: string, issue: number | string, act: "stop" | "prune", node?: string) => af(`/v1/factory/${encodeURIComponent(board)}/issues/${encodeURIComponent(String(issue))}`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ act, node }) }).then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
     programs: () => af("/v1/programs").then((r) => j<{ programs: string[]; rows?: ProgramRow[] }>(r)),
     program: (program: string) =>
@@ -796,6 +798,27 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }),
       })
         .then((r) => j<{ job_id: string; continues: string }>(r)),
+    /** Your own tools on your computers, and what the factories there ask of them. */
+    tools: () => guestHasNone({ machines: [], known: [], levels: [] } as ToolsView,
+      () => af("/v1/tools").then((r) => j<ToolsView>(r))),
+    /** "Check again": the computer checks one of its tools (axor-wrap tools check). */
+    queueToolCheck: (machineId: string, spec: ToolCheckSpec) =>
+      af("/v1/machine-jobs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ machine_id: machineId, kind: "tool_check", spec }),
+      }).then((r) => j<MachineJob>(r)),
+    /** "Add": the computer connects one of its tools (axor-wrap tools connect); the job's steps say how it goes. */
+    queueToolConnect: (machineId: string, spec: ToolConnectSpec) =>
+      af("/v1/machine-jobs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ machine_id: machineId, kind: "tool_connect", spec }),
+      }).then((r) => j<MachineJob>(r)),
+    /** "Remove": the computer disconnects one of its tools (axor-wrap tools disconnect). */
+    queueToolDisconnect: (machineId: string, spec: ToolDisconnectSpec) =>
+      af("/v1/machine-jobs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ machine_id: machineId, kind: "tool_disconnect", spec }),
+      }).then((r) => j<MachineJob>(r)),
     queueSetupHealth: (machineId: string, spec: SetupHealthSpec) =>
       af("/v1/machine-jobs", {
         method: "POST", headers: { "content-type": "application/json" },

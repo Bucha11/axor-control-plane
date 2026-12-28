@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, CheckCircle2, ChevronRight, GitFork, Loader2, ShieldAlert, ShieldOff, SquareTerminal, Unplug, X, type LucideIcon } from "lucide-react";
 import { api } from "../api";
-import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxHooksOff, InboxObserved, InboxPairRequest, InboxService, InboxSuggestion, IncidentItem } from "../api";
+import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxHooksOff, InboxToolLow, InboxObserved, InboxPairRequest, InboxService, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { TreeWait } from "../components/TreeBuilder";
 import { markOpened, useFinishedSessions, usePrompt, useRemote, type WaitingSession } from "../remoteStore";
@@ -31,6 +31,7 @@ import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions"
 import { Dot, Pill, SectionHead } from "../components/Look";
 import { NeighbourCard } from "../components/Computers";
 import Busy from "../components/Busy";
+import { levelWords } from "../toolWords";
 
 export { INBOX_POLL_MS, useInbox } from "../needsYou";
 
@@ -111,6 +112,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const service = d?.service ?? [];
   const hooksOff = d?.hooks_off ?? [];
   const neighbours = d?.neighbours ?? [];
+  const toolsLow = d?.tools_low ?? [];
   // a push's request already answered (here or elsewhere): said, not a blank
   const itemGone = !!item && inbox.isSuccess
     && ![...held.map((m) => `held:${m.id}`), ...pairs.map((r) => `pair:${r.id}`)].includes(item);
@@ -118,7 +120,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const loading = inbox.isPending && !waiting.length;
 
   const waitsHere = waiting.length + trees.length + asks.length + handoffs.length + held.length + pairs.length + keys.length + neighbours.length;
-  const looks = finished.length + suggested.length + incidents.items.length + observed.length + service.length + hooksOff.length;
+  const looks = finished.length + suggested.length + incidents.items.length + observed.length + service.length + hooksOff.length + toolsLow.length;
   // what waits, by kind: a pill narrows the list to one
   const [kind, setKind] = useState<Kind>("all");
   const counts: Record<Kind, number> = {
@@ -267,6 +269,12 @@ export default function Inbox({ item }: { item?: string } = {}) {
       {hooksOff.length > 0 && (
         <div style={group} data-testid="inbox-hooks-off">
           {hooksOff.map((x) => <HooksOffRow key={`${x.machine_id}/${x.path}`} x={x} />)}
+        </div>
+      )}
+
+      {toolsLow.length > 0 && (
+        <div style={group} data-testid="inbox-tools-low">
+          {toolsLow.map((x) => <ToolLowRow key={`${x.machine_id}/${x.tool}`} x={x} />)}
         </div>
       )}
 
@@ -624,6 +632,21 @@ function HooksOffRow({ x }: { x: InboxHooksOff }) {
         <span style={{ fontFamily: MONO, fontSize: 13, color: C.text }}>{x.files.join(", ")}</span>
         {" "}{x.files.length === 1 ? "switches" : "switch"} agents’ hooks off. Sessions you start from an IDE or a desktop app there
         have no rules and no record. Remove the setting, or start the agent from a terminal or from here.
+      </div>
+    </div>
+  );
+}
+
+/** One of your tools guarded less than a factory there asks: its work is refused until it holds. */
+function ToolLowRow({ x }: { x: InboxToolLow }) {
+  return (
+    <div data-testid="inbox-tool-low" style={card}>
+      <button onClick={() => navigate("tools")} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left", width: "100%" }}>
+        <CardHead icon={ShieldOff} tone="amber" title={`${x.name} on ${x.host} is not guarded`}
+          meta={`${levelWords(x.level)} · ${x.repos.join(", ")} asks ${levelWords(x.wants)}`} />
+      </button>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, lineHeight: 1.5, marginTop: 8, overflowWrap: "anywhere" }}>
+        Its work there is refused. On {x.host}: <span style={{ fontFamily: MONO, fontSize: 13, color: C.text }}>{x.connect || x.check}</span>
       </div>
     </div>
   );

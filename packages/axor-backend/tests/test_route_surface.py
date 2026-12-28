@@ -62,6 +62,12 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/factory/{board}/report"): "ingest",
     ("POST", "/v1/factory/{board}/pause"): "operate",
     ("POST", "/v1/factory/{board}/issues/{issue}"): "operate",
+    # the person's own tools on their computers (routers/tools_api): read as the
+    # machines are; the page a tool check's agent fetches is open, and whether it
+    # was read is the machine's to ask, on its own key
+    ("GET", "/v1/tools"): "read",
+    ("GET", "/v1/tools/canary/{nonce}"): "OPEN",
+    ("GET", "/v1/tools/canary/{nonce}/seen"): "read|ingest",
     # a program (routers/programs_api)
     ("GET", "/v1/programs"): "read",
     ("GET", "/v1/programs/{program}"): "read|ingest",
