@@ -19,7 +19,7 @@ import type {
   Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, ProgramPlanSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts,
-  ToolsView, ToolCheckSpec
+  ToolsView, ToolCheckSpec, ToolConnectSpec, ToolDisconnectSpec
 } from "./types/index.ts";
 import { commandRefusal } from "./errors.ts";
 import { withHeader } from "./http.ts";
@@ -801,6 +801,18 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/machine-jobs", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ machine_id: machineId, kind: "tool_check", spec }),
+      }).then((r) => j<MachineJob>(r)),
+    /** "Add": the computer connects one of its tools (axor-wrap tools connect); the job's steps say how it goes. */
+    queueToolConnect: (machineId: string, spec: ToolConnectSpec) =>
+      af("/v1/machine-jobs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ machine_id: machineId, kind: "tool_connect", spec }),
+      }).then((r) => j<MachineJob>(r)),
+    /** "Remove": the computer disconnects one of its tools (axor-wrap tools disconnect). */
+    queueToolDisconnect: (machineId: string, spec: ToolDisconnectSpec) =>
+      af("/v1/machine-jobs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ machine_id: machineId, kind: "tool_disconnect", spec }),
       }).then((r) => j<MachineJob>(r)),
     queueSetupHealth: (machineId: string, spec: SetupHealthSpec) =>
       af("/v1/machine-jobs", {

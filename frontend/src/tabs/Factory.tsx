@@ -15,12 +15,10 @@ import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/L
 import { LeadTree, amount, lasted, since } from "../components/LeadTree";
 import { SignOnLaptop } from "../components/SignOnLaptop";
 import { BackLink } from "./ProgramLive";
-import { NO_WORK, rememberCheck, type Work } from "./SwarmBuild";
-import { FACTORY } from "./SwarmLive";
-import { FactorySettingsForm, WAYS } from "./FactorySettings";
+import { NO_WORK, type Work } from "./SwarmBuild";
+import { FactorySettingsForm, WAYS, askToSign, swarmOf } from "./FactorySettings";
 import { fromWords, levelTone, levelWords } from "../toolWords";
 
-const swarmOf = (repo: string) => (FACTORY + repo.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, 56);
 const small = { padding: "6px 12px", minHeight: 36, fontSize: 14 };
 const STAGE: Record<FactoryIssue["stage"], [Tone, string]> = {
   deciding: ["blue", "being read"], working: ["blue", "working"], plan: ["amber", "plan to approve"], asks: ["amber", "asks you"],
@@ -91,8 +89,8 @@ export function Factory({ board, issue }: { board?: string; issue?: string }) {
       {(form || none) && !sent && <div style={{ maxWidth: 720 }}>
         <FactorySettingsForm key={form?.work.repo ?? "new"} start={form?.work ?? NO_WORK} settings={form?.settings ?? {}} fixed={form?.fixed ?? false}
           onCancel={form ? () => setForm(null) : undefined}
-          onSave={(w, settings) => { rememberCheck(w.checkout.trim(), w.check.trim());
-            sign(w.repo.trim(), { kind: "factory", on: true, repo: w.repo.trim(), checkout: w.checkout.trim(), check: w.check.trim(), settings }); }} /></div>}
+          onSave={(w, settings) => { setError("");
+            askToSign(w, settings).then((r) => { setForm(null); setSent({ ...r, on: true }); }, (e: Error) => setError(errorWords(e.message))); }} /></div>}
       {error && <p style={{ color: C.red, fontSize: 14 }}>{error}</p>}
 
       {!form && boards.length > 0 && <>
@@ -286,7 +284,7 @@ function Repo({ b, first, onSettings, onOff }: { b: FactoryBoard; first: boolean
     : b.error ? ["red", "trouble"] : b.held ? ["amber", "holds"] : ["green", "on"];
   const s = b.settings;
   return (
-    <div style={{ borderTop: first ? "none" : rowLine, padding: "13px 16px" }}>
+    <div data-testid={`factory-repo-${b.id}`} style={{ borderTop: first ? "none" : rowLine, padding: "13px 16px" }}>
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
         <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{b.repo}</span><Pill tone={tone}>{word}</Pill></div>
       <div style={{ fontSize: 13, color: C.mut, marginTop: 4, lineHeight: 1.5, overflowWrap: "anywhere" }}>

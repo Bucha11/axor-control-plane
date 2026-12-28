@@ -2,21 +2,18 @@
 // bb, Gnomish, Legion and named command engines, as each computer's heartbeat
 // says them (routers/tools_api) — the version, whether it was tested, how much
 // of Axor holds there, when that was last checked, what is connected. A tool
-// not connected shows the one command that connects it: the plane starts
-// nothing on a computer. "Check again" is a tool_check job the computer runs.
+// not connected has "Add" (a tool_connect job its computer runs; Remove is
+// tool_disconnect), as in Settings, and the command that connects it in a
+// terminal as a small line. "Check again" is a tool_check job.
 // #/tools, beside Sessions, Swarms, Factory and Pair.
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api, type ToolRow, type ToolsView } from "../api";
 import { errorWords } from "../refusal";
-import { C, SANS, btnSecondary } from "../theme";
+import { C, SANS } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard } from "../components/Look";
-import { MachineCommand } from "../components/MachineCommand";
 import { since } from "../components/LeadTree";
-import { levelRank, levelTone, levelWords, toolWords } from "../toolWords";
-
-const PARTS: Record<string, string> = { entry: "hands work to Axor", guard: "guard", engine: "engine" };
-const small = { padding: "6px 12px", minHeight: 36, fontSize: 14 };
+import { ToolButtons } from "../components/ToolConnect";
+import { PARTS, levelRank, levelTone, levelWords, toolWords } from "../toolWords";
 
 export function Tools() {
   const q = useQuery({ queryKey: ["tools"], queryFn: api.tools, refetchInterval: 10_000 });
@@ -48,14 +45,6 @@ function Machine({ m, known }: { m: ToolsView["machines"][number]; known: string
 }
 
 function Tool({ t, first, machine }: { t: ToolRow; first: boolean; machine: ToolsView["machines"][number] }) {
-  const qc = useQueryClient();
-  const [error, setError] = useState("");
-  const check = useMutation({
-    mutationFn: () => api.queueToolCheck(machine.machine_id, { tool: t.name }),
-    onMutate: () => setError(""),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tools"] }),
-    onError: (e: Error) => setError(errorWords(e.message)),
-  });
   const last = t.last_check;
   const running = !!last && (last.state === "queued" || last.state === "running");
   const asks = t.wanted.filter((w) => levelRank(t.level) < levelRank(w.level));
@@ -78,14 +67,7 @@ function Tool({ t, first, machine }: { t: ToolRow; first: boolean; machine: Tool
           {running ? "Checking…" : last.state === "done" && last.level ? `Last check: ${levelWords(last.level)}` : last.state === "lost" ? "The check was lost."
             : last.state === "cancelled" ? "The check was cancelled." : `The check failed${last.why ? `: ${last.why}` : "."}`}</span>}
       </div>
-      {!t.connected.length && t.connect && <div style={{ marginTop: 10 }}><MachineCommand cmd={t.connect} testId={`tool-connect-${id}`} connectHint={false} /></div>}
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
-        {machine.checks
-          ? <button data-testid={`tool-check-${id}`} style={btnSecondary(small)} disabled={running || check.isPending || !machine.online}
-              onClick={() => check.mutate()}>{running ? "Checking…" : "Check again"}</button>
-          : <span style={{ fontSize: 13, color: C.mut }}>Update axor-wrap there to check it from here.</span>}
-        {error && <span style={{ fontSize: 13, color: C.red }}>{error}</span>}
-      </div>
+      <ToolButtons t={t} machine={machine} />
     </div>
   );
 }

@@ -38,6 +38,7 @@ import { MachineCommand } from "../components/MachineCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import { defaultDeviceLabel, platformWord } from "../deviceLabel";
 import MachineAccounts, { MachineCard } from "../components/MachineAccounts";
+import { YourTools } from "../components/YourTools";
 import PairedDevices from "../components/PairedDevices";
 import { sealForRunner } from "../runnerSeal";
 import Busy from "../components/Busy";
@@ -1709,6 +1710,9 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </Section>
         <Section title="ACCOUNTS · which one a new session starts with">
           <MachineAccounts />
+        </Section>
+        <Section title="YOUR TOOLS · Orca, bb, Gnomish, Legion and others">
+          <YourTools />
         </Section>
       </>)}
 

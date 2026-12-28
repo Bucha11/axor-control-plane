@@ -15,6 +15,10 @@ tools and what the repositories' factory settings there ask of them
 from (``outside.from``) or hands work to (``engines``) at a lower level is
 ``low``, and the Inbox says so (routers/inbox_api, ``tools_low``). "Check
 again" is a ``tool_check`` machine job; the last one of each tool is here.
+"Add" and "Remove" (Settings) are ``tool_connect`` and ``tool_disconnect``
+jobs, offered by a computer of the caller's own that runs them (``connects``);
+the last one of each tool is here too (``last_change``), with its steps so far,
+the level it left and what it asks (Orca: trust the plugin).
 
 The canary is a page of a few words with its nonce. An agent of the tool is
 asked to fetch it during ``axor-wrap tools check``: its mark must then be in the
@@ -34,8 +38,10 @@ from fastapi.responses import HTMLResponse
 
 from axor_backend import funnel
 from axor_backend.routers.machines_api import (
+    CHECK_RUNTIMES,
     LEVELS,
     ONLINE_SECONDS,
+    TOOL_CHANGES,
     TOOLS,
     _owner,
     is_team,
@@ -119,6 +125,41 @@ def _check_of(job: dict[str, Any]) -> dict[str, Any]:
             if isinstance(result, dict) or job.get("error") else ""}
 
 
+NOT_DONE = " — not done"
+
+
+def note_steps(notes: Any) -> list[dict[str, Any]]:  # noqa: ANN401 - stored JSON
+    """Steps as axor-wrap reports them while it works: its last notes, one a
+    step, " — not done" after one that was not."""
+    out = []
+    for n in notes if isinstance(notes, list) else []:
+        n = str(n)
+        done = not n.endswith(NOT_DONE)
+        what = (n if done else n[:-len(NOT_DONE)]).strip()
+        if what:
+            out.append({"what": what[:200], "done": done})
+    return out
+
+
+def _change_of(job: dict[str, Any]) -> dict[str, Any]:
+    """The last Add or Remove of a tool: its steps so far, or what it ended with."""
+    progress = job.get("progress") or {}
+    result = progress.get("result") if isinstance(progress.get("result"), dict) else {}
+    # a failed one names no steps of its own: those it said as it went
+    steps = result.get("steps") or progress.get("steps") or note_steps(progress.get("notes"))
+    out = {"job_id": job["job_id"], "kind": job["kind"], "state": job["state"],
+           "ts": job["updated_ts"],
+           "level": result.get("level") if result.get("level") in LEVELS else None,
+           "steps": steps,
+           "why": str(result.get("why") or job.get("error") or "")[:300]}
+    if job["state"] == "running" and isinstance(progress.get("current"), str) \
+            and progress["current"].strip():
+        out["current"] = progress["current"].strip()[:200]
+    if job["state"] == "done" and isinstance(result.get("ask"), dict):
+        out["ask"] = result["ask"]
+    return out
+
+
 @router.get("")
 async def tools(request: Request) -> dict:
     store = request.app.state.store
@@ -132,20 +173,31 @@ async def tools(request: Request) -> dict:
         if m["tools"] is None and "tool_check" not in (m["jobs"] or []):
             continue                                 # an axor-wrap that knows no tools
         checks: dict[str, dict[str, Any]] = {}
+        changes: dict[str, dict[str, Any]] = {}
         for j in await store.list_machine_jobs(machine_id=m["machine_id"], limit=50):
             tool = (j.get("spec") or {}).get("tool")
-            if j["kind"] == "tool_check" and isinstance(tool, str) and tool not in checks:
+            if not isinstance(tool, str):
+                continue
+            if j["kind"] == "tool_check" and tool not in checks:
                 checks[tool] = _check_of(j)
+            elif j["kind"] in TOOL_CHANGES and tool not in changes:
+                changes[tool] = _change_of(j)
         seen = datetime.fromisoformat(m["last_seen"]).timestamp()
         out.append({
             "machine_id": m["machine_id"], "host": m["host"] or m["machine_id"],
             "online": now - seen <= ONLINE_SECONDS, "last_seen": m["last_seen"],
             "team": is_team(m["owner"]), "checks": "tool_check" in (m["jobs"] or []),
+            # Add and Remove from here: the owner's own computer, one that runs them
+            "connects": not is_team(m["owner"]) and all(
+                k in (m["jobs"] or []) for k in TOOL_CHANGES),
+            # the agents there a guard can go into (Orca's and bb's)
+            "agents": [a for a in CHECK_RUNTIMES if a in (m["agents"] or [])],
             "tools": [{**t, "connect": connect_command(t["name"]),
                        "wanted": wanted(m, t["name"]),
                        "low": any(level_rank(t["level"]) < level_rank(w["level"])
                                   for w in wanted(m, t["name"])),
-                       "last_check": checks.get(t["name"])}
+                       "last_check": checks.get(t["name"]),
+                       "last_change": changes.get(t["name"])}
                       for t in m["tools"] or []]})
     return {"machines": out, "known": list(TOOLS), "levels": list(LEVELS)}
 

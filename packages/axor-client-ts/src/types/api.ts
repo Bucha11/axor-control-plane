@@ -1159,6 +1159,24 @@ export interface ToolRow extends OutsideTool {
   /** it holds less than one of them asks */
   low: boolean;
   last_check: ToolCheck | null;
+  /** the last Add or Remove of it from here (tool_connect / tool_disconnect); null: none */
+  last_change?: ToolChange | null;
+}
+/** One step of adding or removing a tool, as the computer says it. */
+export interface ToolStep { what: string; done: boolean }
+/** Orca asks its person to trust the axor plugin: answered by Add again with `approve`. */
+export interface ToolAsk { kind: "orca_approve"; fingerprint: string; plugin: string }
+export interface ToolChange {
+  job_id: string; kind: "tool_connect" | "tool_disconnect"; state: MachineJob["state"]; ts: string;
+  /** the level it left; null until it is done */
+  level: ToolLevel | null;
+  /** its steps so far, one short line each (while it runs: from the job's notes) */
+  steps: ToolStep[];
+  /** running: the step it is on */
+  current?: string;
+  /** done: present when Orca asks to trust the plugin */
+  ask?: ToolAsk;
+  why: string;
 }
 export interface ToolCheck {
   job_id: string; state: MachineJob["state"]; ts: string;
@@ -1170,12 +1188,31 @@ export interface ToolCheck {
 export interface ToolsView {
   machines: { machine_id: string; host: string; online: boolean; last_seen: string; team: boolean;
               /** it runs "Check again" (tool_check jobs) */
-              checks: boolean; tools: ToolRow[] }[];
+              checks: boolean;
+              /** Add and Remove from here (tool_connect and tool_disconnect jobs): your own computer, one that runs them */
+              connects?: boolean;
+              /** the agents there whose guard goes in with Orca or bb */
+              agents?: ("claude-code" | "codex")[];
+              tools: ToolRow[] }[];
   known: KnownTool[];
   levels: ToolLevel[];
 }
 /** A tool_check job: one of the machine's tools checked again, through one agent. */
 export interface ToolCheckSpec { tool: string; runtime?: "claude-code" | "codex" }
+/** A tool_connect job (axor-wrap tools connect on that computer): runtimes for Orca and bb;
+ *  image and write for Gnomish; approve (the fingerprint Orca showed) for Orca; read_words for Legion. */
+export interface ToolConnectSpec {
+  tool: KnownTool;
+  runtimes?: ("claude-code" | "codex")[];
+  image?: string;
+  write?: boolean;
+  approve?: string;
+  read_words?: true;
+}
+/** A tool_disconnect job (axor-wrap tools disconnect). */
+export interface ToolDisconnectSpec { tool: KnownTool }
+/** What a done tool_connect or tool_disconnect says (MachineJob.progress.result). */
+export interface ToolChangeResult { level?: ToolLevel; steps?: ToolStep[]; ask?: ToolAsk; why?: string }
 /** a team runner (Settings → runners): its key, and the machine that reports with it */
 export interface Runner {
   key_id: string; created_ts: string;
@@ -1461,7 +1498,9 @@ export interface MachineJob {
                *  or on this node's question to its person; `wait`: this wait's own id */
               waiting?: string; plan?: string; question?: string; wait?: string;
               /** lines about the run: "review: codex was out of quota → reviewed by claude-code" */
-              notes?: string[] };
+              notes?: string[];
+              /** adding or removing a tool: its steps so far */
+              steps?: ToolStep[] };
   eval_id: string | null; error: string; created_ts: string; updated_ts: string;
 }
 

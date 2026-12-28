@@ -77,6 +77,13 @@ A heartbeat may list the person's own tools there (`tools`, docs/outside-tools-v
 version, whether that version was tested, the level of the guard there (§7),
 when it was last checked and what of axor is connected to it. The last list said
 is kept (routers/tools_api reads it); "Check again" is a `tool_check` job.
+"Add" and "Remove" in Settings are `tool_connect` and `tool_disconnect` jobs
+(axor-wrap tools connect|disconnect on that computer, §10): queued only by the
+computer's owner, never on a team runner. Each reports its steps, one short
+line a step, as it goes (`progress.steps`) and ends with the level it left
+(`result.level`); Orca may ask its person to trust the plugin first
+(`result.ask`: kind orca_approve, its fingerprint), answered by the same job
+again with `approve`.
 
 Who sees which job (`GET /v1/machine-jobs`): a person their own machines' and,
 where they may use the runners, the runners'; a key only its own machine's;
@@ -107,7 +114,7 @@ MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
 KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share",
-         "recipe_draft", "program_plan", "tool_check")
+         "recipe_draft", "program_plan", "tool_check", "tool_connect", "tool_disconnect")
 # what a machine may offer beyond jobs: remote sessions; trees with recipes
 # (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1);
 # a tree's attempts each in a git worktree of its own (tree_worktrees)
@@ -121,7 +128,9 @@ KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": 
               "skill_check": "skill checks", "skill_try": "skill tries",
               "skill_share": "skill sharing", "recipe_draft": "recipes from words",
               "program_plan": "checkpoints for a swarm's work",
-              "tool_check": "checks of your tools"}
+              "tool_check": "checks of your tools",
+              "tool_connect": "adding your tools from here",
+              "tool_disconnect": "removing your tools from here"}
 # a heartbeat's repositories: absolute paths, no "..", skills by folder name
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
@@ -224,6 +233,146 @@ def _tool_check_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # n
         if spec["runtime"] not in CHECK_RUNTIMES:
             raise HTTPException(400, f"runtime must be one of {', '.join(CHECK_RUNTIMES)}")
         out["runtime"] = spec["runtime"]
+    return out
+
+
+# "Add" and "Remove" from the console (axor-wrap tools connect|disconnect)
+TOOL_CHANGES = ("tool_connect", "tool_disconnect")
+_IMAGE = re.compile(r"^[a-z0-9][a-z0-9._/:@-]{0,199}$")
+_FINGERPRINT = re.compile(r"^[A-Za-z0-9:+/=_-]{8,200}$")
+MAX_STEPS = 20
+MAX_STEP = 200
+MAX_PLUGIN = 100
+MAX_WHY = 300
+
+
+def _reported(spec: dict[str, Any], machine: dict[str, Any]) -> str:
+    tool = spec.get("tool")
+    if tool not in TOOLS:
+        raise HTTPException(400, f"tool must be one of {', '.join(TOOLS)}")
+    if tool not in {t["name"] for t in machine.get("tools") or []}:
+        raise HTTPException(400, "tool must be one of the tools that machine reported")
+    return tool
+
+
+def _tool_connect_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
+    """One of the machine's tools connected (axor-wrap tools connect, §6, §8.3,
+    §11.3): for Orca and bb the agents whose guard goes in; for Gnomish the
+    image to build from and whether its project file is changed; for Orca the
+    plugin's fingerprint its person trusts; for Legion that they read its words."""
+    spec = _keys(spec, {"tool", "runtimes", "image", "write", "approve", "read_words"},
+                 "adding a tool takes tool, runtimes, image, write, approve and read_words")
+    tool = _reported(spec, machine)
+    out: dict[str, Any] = {"tool": tool}
+    if "runtimes" in spec:
+        runtimes = spec["runtimes"]
+        if tool not in ("orca", "bb"):
+            raise HTTPException(400, "runtimes are for Orca and bb")
+        if not isinstance(runtimes, list) or len(set(map(str, runtimes))) != len(runtimes) \
+                or any(r not in CHECK_RUNTIMES for r in runtimes):
+            raise HTTPException(400, f"runtimes is a list of {', '.join(CHECK_RUNTIMES)}, "
+                                     "each once")
+        missing = [r for r in runtimes if r not in (machine.get("agents") or [])]
+        if missing:
+            raise HTTPException(400, f"that machine has no {', '.join(missing)}")
+        out["runtimes"] = [r for r in CHECK_RUNTIMES if r in runtimes]
+    if "image" in spec and spec["image"] not in (None, ""):
+        if tool != "gnomish":
+            raise HTTPException(400, "image is for Gnomish")
+        if not isinstance(spec["image"], str) or not _IMAGE.match(spec["image"]):
+            raise HTTPException(400, "image is an image name: a-z, 0-9 and ._/:@-, at most "
+                                     "200 characters")
+        out["image"] = spec["image"]
+    if "write" in spec:
+        if tool != "gnomish":
+            raise HTTPException(400, "write is for Gnomish")
+        if not isinstance(spec["write"], bool):
+            raise HTTPException(400, "write is true or false")
+        out["write"] = spec["write"]
+    if "approve" in spec:
+        if tool != "orca":
+            raise HTTPException(400, "approve is for Orca")
+        if not isinstance(spec["approve"], str) or not _FINGERPRINT.match(spec["approve"]):
+            raise HTTPException(400, "approve is the fingerprint Orca showed")
+        out["approve"] = spec["approve"]
+    if tool == "legion":
+        if spec.get("read_words") is not True:
+            raise HTTPException(400, "Legion is added once its person read what it sends "
+                                     "where (read_words: true)")
+        out["read_words"] = True
+    elif "read_words" in spec:
+        raise HTTPException(400, "read_words is for Legion")
+    return out
+
+
+def _tool_disconnect_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
+    """One of the machine's tools disconnected (axor-wrap tools disconnect)."""
+    spec = _keys(spec, {"tool"}, "removing a tool takes tool")
+    return {"tool": _reported(spec, machine)}
+
+
+def _short(value: Any, most: int, what: str) -> str:  # noqa: ANN401 - request JSON
+    if not isinstance(value, str) or len(value) > most:
+        raise HTTPException(400, f"{what} is text of at most {most} characters")
+    return "".join(c for c in value if c.isprintable())
+
+
+def _steps(value: Any) -> list[dict[str, Any]]:  # noqa: ANN401 - request JSON
+    """What a tool's connect did, one short line a step."""
+    if not isinstance(value, list) or len(value) > MAX_STEPS:
+        raise HTTPException(400, f"steps is a list of at most {MAX_STEPS}")
+    out = []
+    for s in value:
+        if not isinstance(s, dict) or set(s) - {"what", "done"} or not isinstance(
+                s.get("done"), bool):
+            raise HTTPException(400, "a step is {what, done}")
+        what = _short(s.get("what"), MAX_STEP, "a step's what").strip()
+        if not what:
+            raise HTTPException(400, "a step says what it did")
+        out.append({"what": what, "done": s["done"]})
+    return out
+
+
+def _tool_change_result(kind: str, tool: str, state: str, value: Any,  # noqa: ANN401
+                        error: str) -> dict[str, Any] | None:
+    """What a tool_connect or tool_disconnect ended with, strictly: done says
+    the level it left and its steps, and may carry Orca's ask to trust the
+    plugin; failed says why."""
+    if state == "cancelled":
+        return None
+    if value is None and state == "failed":
+        return {"why": error[:MAX_WHY]} if error else None
+    if not isinstance(value, dict):
+        raise HTTPException(400, "result must be an object")
+    allowed = {"level", "steps", "ask", "why"} if state == "done" else {"steps", "why"}
+    unknown = sorted(set(value) - allowed)
+    if unknown:
+        raise HTTPException(400, f"a {state} tool change's result has "
+                                 f"{', '.join(sorted(allowed))}, not {', '.join(unknown)}")
+    out: dict[str, Any] = {}
+    if state == "done":
+        if value.get("level") not in LEVELS:
+            raise HTTPException(400, "a done tool change says the level it left "
+                                     f"(result.level: one of {', '.join(LEVELS)})")
+        out["level"] = value["level"]
+    out["steps"] = _steps(value.get("steps", []))
+    if "ask" in value:
+        ask = value["ask"]
+        if kind != "tool_connect" or tool != "orca":
+            raise HTTPException(400, "only adding Orca asks its person to trust a plugin")
+        if not isinstance(ask, dict) or set(ask) != {"kind", "fingerprint", "plugin"} \
+                or ask["kind"] != "orca_approve":
+            raise HTTPException(400, "ask is {kind: orca_approve, fingerprint, plugin}")
+        if not isinstance(ask["fingerprint"], str) or not _FINGERPRINT.match(ask["fingerprint"]):
+            raise HTTPException(400, "ask.fingerprint is the plugin's fingerprint")
+        plugin = _short(ask["plugin"], MAX_PLUGIN, "ask.plugin").strip()
+        if not plugin:
+            raise HTTPException(400, "ask.plugin names the plugin")
+        out["ask"] = {"kind": "orca_approve", "fingerprint": ask["fingerprint"], "plugin": plugin}
+    why = _short(value["why"], MAX_WHY, "result.why").strip() if "why" in value \
+        else error.strip()[:MAX_WHY] if state == "failed" else ""
+    if why:
+        out["why"] = why
     return out
 
 
@@ -849,6 +998,11 @@ async def progress(machine_id: str, job_id: str, body: dict, request: Request) -
             kept["plan"] = str(report.get("plan") or "")[:MAX_PLAN]
     if isinstance(report.get("notes"), list):
         kept["notes"] = [str(n)[:MAX_NOTE] for n in report["notes"][-MAX_NOTES:]]
+    if "steps" in report:
+        # adding or removing a tool: its steps so far, one short line each
+        held = await store.get_machine_job(job_id)
+        if (held or {}).get("kind") in TOOL_CHANGES:
+            kept["steps"] = _steps(report["steps"])
     ok = await store.report_machine_job(
         job_id, machine_id=machine_id, progress=kept,
         lease_until=_iso(now + timedelta(seconds=LEASE_SECONDS)), ts=_iso(now))
@@ -894,7 +1048,13 @@ async def complete(machine_id: str, job_id: str, body: dict, request: Request) -
                                  f"(result.level: one of {', '.join(LEVELS)})")
     # a skill job's answer is shown on the page as it came: kept with its progress
     progress = None
-    if body.get("result") is not None:
+    if (job or {}).get("kind") in TOOL_CHANGES:
+        # adding or removing a tool: what it did and the level it left, strictly
+        change = _tool_change_result(job["kind"], str((job.get("spec") or {}).get("tool")),
+                                     state, body.get("result"), str(body.get("error") or ""))
+        if change is not None:
+            progress = {**job.get("progress", {}), "result": change}
+    elif body.get("result") is not None:
         progress = {**(job or {}).get("progress", {}), "result": _result(body["result"])}
     ok = await request.app.state.store.finish_machine_job(
         job_id, machine_id=machine_id, state=state, eval_id=eval_id,
@@ -1004,6 +1164,10 @@ async def queue_job(body: dict, request: Request) -> dict:
     kind = body.get("kind", "skill_eval")
     if kind not in KINDS:
         raise HTTPException(400, f"kind must be one of {', '.join(KINDS)}")
+    if kind in TOOL_CHANGES and is_team(machine["owner"]):
+        # it changes the person's own tools and their settings there
+        raise HTTPException(403, "only a computer's owner adds or removes its tools: a team "
+                                 "runner's are set on the runner")
     if kind != "skill_eval" and kind not in (machine.get("jobs") or []):
         raise HTTPException(409, f"that machine can't run {KIND_WORDS[kind]}")
     raw = body.get("spec")
@@ -1054,6 +1218,10 @@ async def queue_job(body: dict, request: Request) -> dict:
         spec = _program_plan_spec(raw, machine)
     elif kind == "tool_check":
         spec = _tool_check_spec(raw, machine)
+    elif kind == "tool_connect":
+        spec = _tool_connect_spec(raw, machine)
+    elif kind == "tool_disconnect":
+        spec = _tool_disconnect_spec(raw, machine)
     else:
         spec = _skill_job_spec(kind, raw, machine)
     p = getattr(request.state, "principal", None)

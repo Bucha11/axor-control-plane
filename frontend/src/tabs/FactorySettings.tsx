@@ -6,11 +6,24 @@
 // hand work to (engines) are two groups of the same settings
 // (docs/outside-tools-v0.1.md §4, §11), sent only once they are set.
 import { useState } from "react";
-import type { FactoryEngines, FactoryMode, FactoryOutside, FactorySettings as S, FactoryWay, OutsideFrom, OutsideGo, OutsideWay } from "../api";
+import { api, type FactoryEngines, type FactoryMode, type FactoryOutside, type FactorySettings as S, type FactoryWay, type OutsideFrom, type OutsideGo, type OutsideWay } from "../api";
 import { LEVELS } from "../toolWords";
 import { C, MONO, btnPrimary, btnSecondary } from "../theme";
 import { rowLine, rowsCard } from "../components/Look";
-import { Check, Field, RAW, Where, input, type Work } from "./SwarmBuild";
+import { Check, Field, RAW, Where, input, rememberCheck, type Work } from "./SwarmBuild";
+import { FACTORY } from "./SwarmLive";
+
+/** The signed document a repository's factory lives in. */
+export const swarmOf = (repo: string) => (FACTORY + repo.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, 56);
+/** A repository's factory settings, sent to be signed on its computer: the one
+ *  way they change (the Factory's form, and Settings → Your tools' "Other tool"). */
+export function askToSign(work: Pick<Work, "repo" | "checkout" | "check">, settings: S): Promise<{ id: string; swarm: string }> {
+  const repo = work.repo.trim(), swarm = swarmOf(repo);
+  rememberCheck(work.checkout.trim(), work.check.trim());
+  return api.swarmAsk(swarm, { kind: "factory", on: true, repo, checkout: work.checkout.trim(), check: work.check.trim(), settings })
+    .then((r) => ({ id: r.id, swarm }));
+}
+export const ENGINE_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 
 export const DEFAULTS: S = {
   label: "axor:ready", who: [], mode: "auto", ways: ["single", "tree", "swarm"], agents: 0,
@@ -31,7 +44,6 @@ const FROM: [OutsideFrom, string][] = [["orca", "Orca"], ["bb", "bb"], ["gnomish
 const OUT_WAYS: [OutsideWay, string][] = [["single", "One agent"], ["tree", "Tree"], ["swarm", "Swarm"], ["engine", "An engine"]];
 const GOES: [OutsideGo, string][] = [["never", "no go needed"], ["big", "a go when big"], ["always", "a go always"]];
 const HARNESS = ["claude-code", "codex", "pi"] as const;
-const ENGINE_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 const DATASET = /^[A-Za-z0-9_.-]{1,96}\/[A-Za-z0-9_.-]{1,96}$/;
 /** §11.3: said before Legion can be turned on. */
 export const LEGION_WORDS = "Legion runs on API keys, not your subscription. The task and the repository's files go to your Hugging Face dataset. It has no licence, and it changes without warning.";
