@@ -72,7 +72,8 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
       await expect(page.getByTestId(`agent-name-${OPEN}`)).toHaveText("Codex session");
       await expect(page.getByTestId(`agent-where-${OPEN}`)).toHaveText("Codex · KOMPUTER");
       await expect(page.getByTestId(`row-state-${OPEN}`)).toHaveText("open");
-      await expect(page.getByTestId(`agent-row-${OPEN}`)).toContainText(/last step \d\d:\d\d/);
+      // just after midnight five minutes ago was yesterday: the row says the day too
+      await expect(page.getByTestId(`agent-row-${OPEN}`)).toContainText(/last step (\d+ \w+ )?\d\d:\d\d/);
       // grouped by machine, as each named itself
       await expect(page.getByTestId("machine-group-KOMPUTER (WSL)")).toContainText("1 working");
       await expect(page.getByTestId("machine-group-KOMPUTER")).toContainText("1 open");
