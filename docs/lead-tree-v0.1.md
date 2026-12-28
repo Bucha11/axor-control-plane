@@ -56,7 +56,7 @@ Tools of the lead's `axor_context` server. `collect` and `finish` wait, the othe
 
 | Tool | What it asks |
 |---|---|
-| `start_agent(name, does, paths, …)` | An agent for a piece. `leads: true`: a parent. `where`: a neighbour. `agents`, `starts`, `tokens`, `minutes`, `neighbours`: its share; left out, the keeper gives a fair part, and all the neighbours. The name of a piece that ended goes on from what that one left. |
+| `start_agent(name, does, paths, …)` | An agent for a piece. `leads: true`: a parent. `where`: a neighbour. `agents`, `starts`, `tokens`, `minutes`, `neighbours`: its share; left out, the keeper gives a fair part, and all the neighbours. `runs`: Claude Code or Codex, where the owner ticked both; left out, the one that leads. The name of a piece that ended goes on from what that one left. |
 | `send_context(name, text)` | Something a running agent should know. It hears it with its next tool call. It also answers the agent's question. |
 | `stop_agent(name, why)` | The agent ends, with all it started. What it did is kept. |
 | `collect()` | Waits until something came: a result, a question, a word from above. Up to nine minutes, then "nothing came yet". |
@@ -199,8 +199,8 @@ our gate      ◄── refs/axor/share/<program>/<token>/made ◄── one com
   file outside the piece's paths changed.
 - Its gateway sends it, once the result may leave: not while its agent is
   quarantined, nor while the one who asked was not heard.
-- Both owners need to be able to push to the repository, and the gateway has to
-  be reachable from here.
+- Both owners need to be able to push to the repository. Their computers need
+  not reach each other: what they say goes through the console, sealed (below).
 
 The root may give a piece away, and a parent may, when its share names the
 neighbour. A parent's piece begins from the parent's branch and comes back into
@@ -223,7 +223,13 @@ as a program of its own, by the same keeper (`lead_files.part`):
   end with a question. Its work stays there for a week: the same name, started
   again with the answer, goes on from it. So does a computer that restarted.
 
-**How a colleague is added** (`axor_wrap/neighbours.py`), by one command each:
+**How a colleague is added** (`axor_wrap/neighbours.py`). In the console: New
+swarm → Computers → "Add a colleague's computer". It waits in the colleague's
+Inbox, and then for the one who asked. Each says yes on a computer of their own
+(or from a phone paired with it), which shows what the yes does in its own
+words, and signs with its own keys. The console carries the codes below and
+decides nothing (`routers/neighbours_api.py`). Without the console, by one
+command each:
 
 ```
 colleague, in their clone   axor-wrap neighbour join --as bob ──► a code
@@ -259,7 +265,17 @@ words arrive as such, and so does the result. It gives nothing else:
 - With an axor-core that does not know this yet, what a colleague sends is read
   as from outside.
 
-The gateway speaks plain HTTP: signed, not encrypted. It is for one network or
+**How the two reach each other** (`axor_wrap/relay.py`, `routers/relay_api.py`).
+Neither opens a port, and no VPN is needed. The colleague's computer keeps a
+request open to the console, which hands it what is asked and hands back the
+answer. Both are sealed for the other computer (ephemeral ECDH, P-256): the
+console sees which computers talk, when and how much, and not what. Only the
+key of the swarm that is asked may take what is asked of it. The console keeps
+none of it, and one that restarts loses only what was on its way. When either
+is cut off, a piece waits for 15 minutes before it is given up.
+
+With `join --at HOST:PORT` they talk directly instead. That gateway speaks
+plain HTTP: signed, not encrypted. It is for one network or
 a VPN, or for a URL with TLS in front of it (`join --at https://…`).
 
 `remote_spawn(host_selector)` of the protocol, one org starting a child on

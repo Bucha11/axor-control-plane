@@ -5,6 +5,22 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **A colleague's computer is added in the console.** New swarm → Computers → "Add a colleague's computer": pick it, and the request waits in their Inbox. They choose how many agents at once, and which, and say yes on their computer; then you say yes on yours. Each computer shows in its own words what the yes does and signs with its own keys. The form lists the computers of a repository, says which are connected, and gives pieces only to the ticked ones. Either of the two ends it there. Needs the next axor-wrap on both.
+- **No VPN and no open port between them.** The two computers talk through the Control Plane, sealed for each other: it sees which talk, when and how much, and not what. It holds what is on its way in memory, so run one `axor-backend` process, as before.
+- **Claude Code and Codex in one swarm.** Tick both, each with its model, and say which leads. The lead gives each piece to one of them; if it matters which, say so in the task. The tree shows who runs on what. The factory's settings have the same.
+
+### Changed
+
+- **New swarm asks less.** What to build, the repository, the check, who works on it, on whose computers. There is no "How it is worked on" any more: one agent always leads.
+
+### Removed
+
+- **Parts named by hand, questions to their authors, and "Suggest checks and questions".** The lead cuts the work. Hidden checks stay, under More. A running swarm's lanes are changed on its own page as before.
+
 ## 0.7.149 — 2026-12-28
 
 ### Added

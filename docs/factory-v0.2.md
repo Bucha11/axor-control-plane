@@ -60,7 +60,7 @@ Signed whole. A field or a way that a version does not know is refused by name.
 | Group | Fields |
 |---|---|
 | Start | `label`, `who`, `mode`, `ways`, `approve` (never, big, always), `base` |
-| Agents | `agent`, `reviewer`, `planner` (runtime and model), `agents` at once, `notes` |
+| Agents | `agent`, `others` (a swarm's lead chooses among them), `reviewer`, `planner` (runtime and model), `agents` at once, `notes` |
 | Checks | `checkpoints` (ask, look, off), `ci`, `comments`, `draft` |
 | Limits | `at_once` issues, `rounds`, `tokens_issue`, `tokens_day`, `hours` |
 
