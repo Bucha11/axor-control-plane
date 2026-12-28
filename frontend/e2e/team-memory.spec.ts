@@ -22,12 +22,14 @@ test.describe("team memory on a phone", () => {
     await place(`p-b-${tag}`, `test_tree_${tag}_b0`, "left by a test");
     await place(`p-c-${tag}`, `test_tree_${tag}_empty0`);
     await place(`r-web-${tag}`, `${tag}/web`);
-    await place(api, `${tag}/api`, "Use pnpm.");
+    const note = `Use pnpm, says ${tag}.`;            // other specs leave notes of their own
+    await place(api, `${tag}/api`, note);
+    await place("r-of-another", "acme/of-another", "It stays."); // the list is there while there are two
 
     await setConnection(page, { mode: "adapter" });
     await goHash(page, `memory?repo=${api}`);
     const view = page.getByTestId("team-memory");
-    await expect(view.getByTestId("memory-preview")).toContainText("Use pnpm.");
+    await expect(view.getByTestId("memory-preview")).toContainText(note);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/team-memory-390.png` });
 
@@ -65,10 +67,10 @@ test.describe("team memory on a phone", () => {
     await goHash(page, `memory?repo=${api}`);
     await view.getByTestId("memory-forget").click();
     await page.keyboard.press("Escape");
-    await expect(view.getByTestId("memory-preview")).toContainText("Use pnpm.");
+    await expect(view.getByTestId("memory-preview")).toContainText(note);
     await view.getByTestId("memory-forget").click();
     await page.getByTestId("ask").locator("button[type=submit]").click();
-    await expect(view.getByText("Use pnpm.")).toHaveCount(0);
+    await expect(view.getByText(note)).toHaveCount(0);
     const left = (await (await request.get(`${B}/v1/memory`)).json()).repos as { repo: string }[];
     expect(left.filter((r) => r.repo.includes(tag))).toEqual([]);
   });
