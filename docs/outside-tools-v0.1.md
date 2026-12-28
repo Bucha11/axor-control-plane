@@ -539,8 +539,32 @@ The keeper (`lead_run.py`) runs an engine leaf as it runs a leaf:
 - its tokens count where the engine reports them; otherwise the share counts
   its minutes and starts, and the page says "tokens not counted".
 
-The lead's `start_agent` gets `engine` (a name from the settings' `engines`).
-The keeper refuses one that is not allowed, not ready, or below `outside.level`.
+An engine is what a lane of the swarm runs. The lead's `start_agent` takes
+name, task, lane and paths and has no word for an engine (or a model, a
+computer or a budget): the lead starts engine work by choosing a lane whose
+template names an engine. axor-core reads only real runtimes in a template
+(`runtime` is claude-code, codex or qwen-code), so the engine is named by the
+template's name, `engine-<name>@<version>`, and the template itself says what
+the engine drives (Gnomish: claude-code; Legion: its harness, `account_class:
+api`; a command: the factory writer's runtime). This is signed with the lanes,
+so commands, later versions of the spec and the org's ceiling hold an engine's
+lane as any other; a ceiling on runtimes holds what the engine drives.
+
+The factory's swarm has a lane for each engine the settings turn on, named as
+the engine: share 25%, at least one, its part of the tokens out of the
+writers', on this computer only; the `parts` lane may start agents in it. The
+engines' settings and `outside` go with the lead's job and are signed with the
+launch. A swarm started without the factory has no such settings: a lane that
+names an engine is refused when it is signed.
+
+Before anything is signed for a piece in an engine's lane, the keeper refuses
+it when the lane may start others or names another computer, when the engine
+is not set up or not `on`, below `outside.level`, or not ready. Then it is
+admitted as any piece of the lane (agents, starts, its lane's tokens). What the
+engine reports it took is its lane's, and holds against the lane's part; an
+engine that reports none takes nothing of it, and the board says "tokens not
+counted". The board shows each lane's engine, and each node's engine, level,
+whether it was counted and who pays.
 
 Factory settings get `engines`:
 
@@ -650,7 +674,7 @@ A session from another tool reads "via Orca", "via bb", "via T3 Code".
 4. `work` CLI, MCP and ACP (§5).
 5. `tools list|connect|check` with Orca, bb and T3 Code (§6.1, §6.2, §6.4,
    §10), and their plugins or settings.
-6. The engine contract in the keeper and `start_agent(engine)` (§11.1), the
+6. The engine contract in the keeper and the lanes engines run (§11.1), the
    settings `engines`; the command engine (§11.4).
 7. Gnomish: executor (§6.3), image (§8.3), engine (§11.2).
 8. Legion engine (§11.3).
