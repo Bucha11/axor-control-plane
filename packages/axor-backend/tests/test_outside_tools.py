@@ -203,7 +203,7 @@ async def test_a_session_says_which_tool_started_it(open_plane: httpx.AsyncClien
         kinds = await c.app_state.store.node_kinds()  # type: ignore[attr-defined]
         return kinds[node].get("launcher")
 
-    for bad in ("Orca", "paseo", 5):
+    for bad in ("Orca", "cursor", 5):
         assert (await profile(launcher=bad)).status_code == 400, bad
     assert (await profile()).status_code == 200
     assert await launcher() is None
@@ -328,3 +328,44 @@ async def test_a_t3_code_session_and_item_say_t3_code(open_plane: httpx.AsyncCli
     assert (await c.post(f"{url}/report", json={**BOARD, "issues": [item]})).status_code == 200
     [b] = (await c.get("/v1/factory")).json()["boards"]
     assert b["issues"][0]["from"] == "t3code"
+
+
+FIVE = {"paseo": "Paseo", "vibekanban": "Vibe Kanban", "symphony": "Symphony",
+        "gastown": "Gas Town", "claudesquad": "Claude Squad"}
+
+
+async def test_paseo_vibe_kanban_symphony_gas_town_and_claude_squad_are_tools(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """Each of the five is a tool a computer says, named with the command that
+    connects it; a name the plane does not know is still left out."""
+    c = client
+    me, key = await _developer(c, priv, "ada")
+    tools = [{**T3, "name": n, "level": "none", "connected": []} for n in FIVE]
+    await _beat(c, key, tools=[*tools, {**T3, "name": "Jules!"}])
+    view = (await c.get("/v1/tools", headers=me)).json()
+    assert [n for n in view["known"] if n in FIVE] == list(FIVE)
+    [m] = view["machines"]
+    assert [(t["name"], t["kind"], t["connect"]) for t in m["tools"]] == [
+        (n, "tool", f"axor-wrap tools connect {n}") for n in FIVE]
+
+
+async def test_the_five_start_sessions_and_hand_work_over(open_plane: httpx.AsyncClient) -> None:
+    c = open_plane
+    for n, name in enumerate(FIVE):
+        node = f"codex-KOMPUTER-5e1f0a{n:02d}"
+        r = await c.post(f"/v1/plane/{node}/profile", json={
+            "kind": "coding", "agent": "codex", "developer": "dev-1", "launcher": name})
+        assert r.status_code == 200, r.text
+        kinds = await c.app_state.store.node_kinds()  # type: ignore[attr-defined]
+        assert kinds[node]["launcher"] == name
+    r = await c.post("/v1/plane/codex-KOMPUTER-5e1f0aff/profile", json={
+        "kind": "coding", "agent": "codex", "developer": "dev-1", "launcher": "cursor"})
+    assert r.status_code == 400
+    url = "/v1/factory/acme-shop-1"
+    items = [{**ITEM, "item": f"w-five{n:02d}", "from": name, "branch": f"axor/work/w-five{n:02d}"}
+             for n, name in enumerate(FIVE)]
+    bad = {**ITEM, "item": "w-fivebad", "from": "Vibe Kanban!", "branch": "axor/work/w-fivebad"}
+    said = await c.post(f"{url}/report", json={**BOARD, "issues": [*items, bad]})
+    assert said.status_code == 200
+    [b] = (await c.get("/v1/factory")).json()["boards"]
+    assert [i.get("from") for i in b["issues"]] == [*FIVE, None]

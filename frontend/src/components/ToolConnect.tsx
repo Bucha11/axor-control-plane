@@ -12,7 +12,7 @@ import { Check, Copy } from "lucide-react";
 import { api, type MachineJob, type ToolChange, type ToolConnectSpec, type ToolRow, type ToolsView } from "../api";
 import { errorWords } from "../refusal";
 import { C, MONO, btnPrimary, btnSecondary } from "../theme";
-import { levelWords } from "../toolWords";
+import { levelWords, toolWords } from "../toolWords";
 import { LEGION_WORDS } from "../tabs/FactorySettings";
 
 export type ToolMachine = ToolsView["machines"][number];
@@ -20,8 +20,13 @@ type Runtime = "claude-code" | "codex";
 const RUNTIME: Record<Runtime, string> = { "claude-code": "Claude Code", codex: "Codex" };
 const small = { padding: "6px 12px", minHeight: 36, fontSize: 14 };
 const IMAGE = /^[a-z0-9][a-z0-9._/:@-]{0,199}$/;
-/** The tools whose agents are your own Claude Code and Codex: Add says which to guard. */
-const GUARDED = ["orca", "bb", "t3code"];
+const BOTH: Runtime[] = ["claude-code", "codex"];
+/** The tools whose agents are your own Claude Code and Codex: Add says which to guard (Symphony runs Codex only). */
+const GUARDED: Record<string, Runtime[]> = { orca: BOTH, bb: BOTH, t3code: BOTH, paseo: BOTH, vibekanban: BOTH,
+  symphony: ["codex"], gastown: BOTH, claudesquad: BOTH };
+/** The tools that do not run on Windows. */
+const NOT_ON_WINDOWS = ["symphony"];
+const KNOWN = ["orca", "bb", "t3code", "paseo", "vibekanban", "symphony", "gastown", "claudesquad", "gnomish", "legion"];
 const live = (s?: string) => s === "queued" || s === "running";
 
 const NOT_DONE = " — not done";
@@ -52,9 +57,10 @@ export function CopyButton({ text, testId }: { text: string; testId?: string }) 
 export function ToolButtons({ t, machine }: { t: ToolRow; machine: ToolMachine }) {
   const qc = useQueryClient();
   const id = `${machine.machine_id}-${t.name}`;
-  const known = ["orca", "bb", "t3code", "gnomish", "legion"].includes(t.name) && t.kind === "tool";
-  const guards = GUARDED.includes(t.name);
-  const found = (machine.agents ?? []).filter((a): a is Runtime => a === "claude-code" || a === "codex");
+  const windows = NOT_ON_WINDOWS.includes(t.name) && (machine.platform ?? "").startsWith("win");
+  const known = KNOWN.includes(t.name) && t.kind === "tool" && !windows;
+  const guards = t.name in GUARDED;
+  const found = (machine.agents ?? []).filter((a): a is Runtime => (GUARDED[t.name] ?? BOTH).includes(a as Runtime));
   const [runtimes, setRuntimes] = useState<Runtime[]>(found);
   const [image, setImage] = useState("");
   const [write, setWrite] = useState(false);
@@ -107,12 +113,13 @@ export function ToolButtons({ t, machine }: { t: ToolRow; machine: ToolMachine }
 
   return (
     <div data-testid={`tool-buttons-${id}`} style={{ marginTop: 10 }}>
+      {windows && <div data-testid={`tool-windows-${id}`} style={{ marginBottom: 8, fontSize: 14, color: C.mut }}>{toolWords(t.name)} does not run on Windows.</div>}
       {/* what Add takes: the agents to guard, the image, Legion's words */}
       {known && !connected && machine.connects && !busy && !ask && <div style={{ marginBottom: 8, fontSize: 14 }}>
         {guards && (found.length
           ? <div>Guard in: {found.map((r) => <span key={r}>{tick(RUNTIME[r], runtimes.includes(r),
               (on) => setRuntimes(found.filter((x) => x === r ? on : runtimes.includes(x))), `tool-runtime-${id}-${r}`)}</span>)}</div>
-          : <div style={{ color: C.mut }}>No Claude Code or Codex here to guard.</div>)}
+          : <div style={{ color: C.mut }}>{t.name === "symphony" ? "No Codex here to guard." : "No Claude Code or Codex here to guard."}</div>)}
         {t.name === "gnomish" && <div style={{ display: "grid", gap: 6 }}>
           <input aria-label="Gnomish image" data-testid={`tool-image-${id}`} autoCapitalize="none" autoCorrect="off" spellCheck={false}
             value={image} onChange={(e) => setImage(e.target.value)} placeholder="image: the project's"

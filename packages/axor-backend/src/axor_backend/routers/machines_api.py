@@ -73,7 +73,8 @@ claim while one runs is refused), and its job's agents get a key of their own
 (`job_key`, runners_api.mint_job_key) instead of the runner's.
 
 A heartbeat may list the person's own tools there (`tools`, docs/outside-tools-v0.1.md
-§12.1): Orca, bb, T3 Code, Gnomish, Legion and named command engines, each with its
+§12.1): Orca, bb, T3 Code, Paseo, Vibe Kanban, Symphony, Gas Town, Claude Squad,
+Gnomish, Legion and named command engines, each with its
 version, whether that version was tested, the level of the guard there (§7),
 when it was last checked and what of axor is connected to it. The last list said
 is kept (routers/tools_api reads it); "Check again" is a `tool_check` job.
@@ -168,9 +169,17 @@ _DEVICES = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
 # the person's own tools (docs/outside-tools-v0.1.md §7, §12.1): those axor
 # has an adapter for, and the command engines a repository's factory settings
 # name (engines.<name>.command) — a plain lowercase name, not one of the tools
-TOOLS = ("orca", "bb", "t3code", "gnomish", "legion")
-# the tools whose agents are the person's own Claude Code and Codex: Add says which to guard
-GUARDED = ("orca", "bb", "t3code")
+TOOLS = ("orca", "bb", "t3code", "paseo", "vibekanban", "symphony", "gastown", "claudesquad",
+         "gnomish", "legion")
+# the tools whose agents are the person's own Claude Code and Codex: Add says which
+# to guard, of the agents each runs (Symphony runs Codex only)
+GUARDED: dict[str, tuple[str, ...]] = {
+    "orca": ("claude-code", "codex"), "bb": ("claude-code", "codex"),
+    "t3code": ("claude-code", "codex"), "paseo": ("claude-code", "codex"),
+    "vibekanban": ("claude-code", "codex"), "symphony": ("codex",),
+    "gastown": ("claude-code", "codex"), "claudesquad": ("claude-code", "codex")}
+# the tools that do not run on Windows
+NOT_ON_WINDOWS = ("symphony",)
 _ENGINE_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 # what holds where an agent of the tool runs, the strongest first (§7)
 LEVELS = ("per_call", "per_call_in_box", "contained", "result", "none")
@@ -260,25 +269,30 @@ def _reported(spec: dict[str, Any], machine: dict[str, Any]) -> str:
 
 def _tool_connect_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
     """One of the machine's tools connected (axor-wrap tools connect, §6, §8.3,
-    §11.3): for Orca, bb and T3 Code the agents whose guard goes in; for Gnomish the
+    §11.3): for Orca, bb, T3 Code, Paseo, Vibe Kanban, Symphony (Codex only), Gas Town
+    and Claude Squad the agents whose guard goes in; for Gnomish the
     image to build from and whether its project file is changed; for Orca the
     plugin's fingerprint its person trusts; for Legion that they read its words."""
     spec = _keys(spec, {"tool", "runtimes", "image", "write", "approve", "read_words"},
                  "adding a tool takes tool, runtimes, image, write, approve and read_words")
     tool = _reported(spec, machine)
     out: dict[str, Any] = {"tool": tool}
+    if tool in NOT_ON_WINDOWS and str(machine.get("platform") or "").startswith("win"):
+        raise HTTPException(400, f"{tool} does not run on Windows")
     if "runtimes" in spec:
         runtimes = spec["runtimes"]
         if tool not in GUARDED:
-            raise HTTPException(400, "runtimes are for Orca, bb and T3 Code")
+            raise HTTPException(400, "runtimes are for the tools that run your Claude Code "
+                                     "and Codex")
+        allowed = GUARDED[tool]
         if not isinstance(runtimes, list) or len(set(map(str, runtimes))) != len(runtimes) \
-                or any(r not in CHECK_RUNTIMES for r in runtimes):
-            raise HTTPException(400, f"runtimes is a list of {', '.join(CHECK_RUNTIMES)}, "
+                or any(r not in allowed for r in runtimes):
+            raise HTTPException(400, f"runtimes is a list of {', '.join(allowed)}, "
                                      "each once")
         missing = [r for r in runtimes if r not in (machine.get("agents") or [])]
         if missing:
             raise HTTPException(400, f"that machine has no {', '.join(missing)}")
-        out["runtimes"] = [r for r in CHECK_RUNTIMES if r in runtimes]
+        out["runtimes"] = [r for r in allowed if r in runtimes]
     if "image" in spec and spec["image"] not in (None, ""):
         if tool != "gnomish":
             raise HTTPException(400, "image is for Gnomish")
