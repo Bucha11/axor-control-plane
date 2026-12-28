@@ -108,7 +108,8 @@ KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "
 # a tree step on an account of its own (step_accounts)
 # a job asked for on GitHub runs only for who may write to the repository: the
 # runner asks GitHub, before it starts (github_writers)
-CAPABILITIES = ("remote_sessions", "tree_worktrees", "step_accounts", "github_writers")
+CAPABILITIES = ("remote_sessions", "tree_worktrees", "step_accounts", "github_writers",
+                "neighbours")
 _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 # what the UI calls each kind, for "its axor-wrap does not run … yet"
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
@@ -423,10 +424,24 @@ def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbe
                     "skills": sorted({s for s in skills[:MAX_REPO_SKILLS]
                                       if isinstance(s, str) and _SKILL.match(s)}),
                     **({"hooks_off": off} if off else {}),
+                    **({"neighbours": near} if (near := _near(r.get("neighbours"))) else {}),
+                    **({"pieces_for": who} if (who := [
+                        str(x)[:64] for x in (r.get("pieces_for") or [])[:20]]
+                        if isinstance(r.get("pieces_for"), list) else []) else {}),
                     **({"checks": tests} if (tests := _checks(r.get("checks"))) else {}),
                     **({"factory": _factory(r["factory"])}
                        if isinstance(r.get("factory"), dict) else {})})
     return out
+
+
+def _near(found: Any) -> list[dict[str, Any]]:  # noqa: ANN401 - a laptop's JSON
+    """The computers a lead there may give pieces of a repository to."""
+    return [{"name": str(n["name"])[:30], "operator": str(n.get("operator") or "")[:64],
+             "agents": n["agents"], "box": str(n.get("box") or "")[:64],
+             "runs": [x for x in AGENTS if x in (n.get("runs") or [])]}
+            for n in (found[:50] if isinstance(found, list) else [])
+            if isinstance(n, dict) and isinstance(n.get("name"), str)
+            and isinstance(n.get("agents"), int)]
 
 
 def _checks(found: Any) -> list[dict[str, str]]:  # noqa: ANN401 - a laptop's JSON
@@ -826,6 +841,18 @@ async def complete(machine_id: str, job_id: str, body: dict, request: Request) -
 
 # ── the UI's side ───────────────────────────────────────────────────────────
 
+def _with_online(repo: dict[str, Any], relay: Any) -> dict[str, Any]:  # noqa: ANN401
+    """Which of its neighbours are connected now; None: one asked directly."""
+    from axor_backend.tenancy import current_org_id
+
+    if not repo.get("neighbours"):
+        return repo
+    return {**repo, "neighbours": [
+        {**{k: v for k, v in n.items() if k != "box"},
+         "online": relay.online(current_org_id(), n["box"]) if n["box"] else None}
+        for n in repo["neighbours"]]}
+
+
 @router.get("/v1/machines")
 async def list_machines(request: Request) -> dict:
     owner = await _owner(request)
@@ -859,12 +886,20 @@ async def list_machines(request: Request) -> dict:
             else refusal_words(off, *OWN_SIGN_IN[a["agent"]])
         return {**a, "refused": why} if why else a
 
+    from axor_backend.routers.neighbours_api import people as people_of
+    from axor_backend.routers.relay_api import relay_of
+
+    people = await people_of(request)
+    relay = relay_of(request)
     out = []
     for m in machines:
         ok = usable(m)
         out.append({
             **{k: v for k, v in m.items() if k not in ("owner", "key_id")},
-            "repos": m["repos"] if ok else [],
+            # whose computer a colleague may be asked for (routers/neighbours_api)
+            "who": "" if ok or is_team(m["owner"]) else
+            people.get(m["owner"], ""),
+            "repos": [_with_online(r, relay) for r in m["repos"] or []] if ok else [],
             "accounts": [marked(a) for a in [*(m["accounts"] or []),
                                              *await prov.as_accounts(store, m["machine_id"])]]
             if ok else [],

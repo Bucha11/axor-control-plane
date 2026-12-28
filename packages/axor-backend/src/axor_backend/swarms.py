@@ -719,7 +719,13 @@ def _launch(swarm: str, body: dict[str, Any]) -> dict[str, Any]:
     where, slots = _where(body), body["slots"]
     if not isinstance(slots, int) or not 1 <= slots <= 64:
         raise ValueError("slots is 1 to 64 agents at once")
-    return {"program": work, **where, "slots": slots}
+    # the colleagues' computers ticked for it; the machine that signs knows them
+    near = body.get("neighbours")
+    if near is not None and not (isinstance(near, list) and len(near) <= 50 and all(
+            isinstance(x, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,29}", x) for x in near)):
+        raise ValueError("neighbours are names of computers")
+    return {"program": work, **where, "slots": slots,
+            **({} if near is None else {"neighbours": near})}
 
 
 def close(doc: dict[str, Any], rid: str, status: Any) -> str | None:  # noqa: ANN401

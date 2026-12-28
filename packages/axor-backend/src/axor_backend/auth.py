@@ -201,6 +201,9 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     ("/v1/programs/", "/finish", "ingest"),
     # a laptop posts where the issues it leads are (routers/factory_api)
     ("/v1/factory/", "/report", "ingest"),
+    # the two computers of a neighbour's request (routers/neighbours_api)
+    *(("/v1/neighbours/", f"/{x}", "ingest")
+      for x in ("offer", "answer", "joined", "again", "close")),
     ("/v1/remote/hosts/", "/notes-waiting", "ingest"),  # the laptop: notes for idle sessions
 )
 
@@ -219,6 +222,10 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/swarms/", "operate"),
     # a program: what its owner signed (routers/programs_api)
     ("/v1/programs/", "operate"),
+    # asking for a colleague's computer, or ending it
+    ("/v1/neighbours", "operate"),
+    # one swarm's computer asks another's, sealed (routers/relay_api)
+    ("/v1/relay/", "ingest"),
     # pausing a factory, stopping or repeating one of its issues
     ("/v1/factory/", "operate"),
     # an eval run posts its own report, like a tree run its snapshot
@@ -348,6 +355,7 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
     ("/v1/swarms/", "/orders"),        # a swarm's signer, and its hosts, read their orders
     ("/v1/swarms/", "/documents"),     # ...and the signer what the operator signed
+    ("/v1/neighbours/", ""),           # a request about a neighbour, for the two computers
     ("/v1/programs/", ""),             # a program run's laptop: its version, and the Stop
     ("/v1/remote/hosts/", "/pairings"),  # ...and the pairings waiting for its answer
 )

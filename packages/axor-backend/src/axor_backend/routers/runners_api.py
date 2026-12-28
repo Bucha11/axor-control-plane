@@ -915,7 +915,7 @@ async def runner_read_gate(request: Request) -> None:
 JOB_KEY_REFUSED = ("/v1/machines", "/v1/machine-jobs", "/v1/machine-accounts", "/v1/runners",
                    "/v1/keys", "/v1/vault/", "/v1/remote/", "/v1/identities", "/v1/operators",
                    "/v1/permissions", "/v1/pair", "/v1/auth/claim-guest", "/v1/handoffs",
-                   "/v1/swarms", "/v1/programs")
+                   "/v1/swarms", "/v1/programs", "/v1/factory", "/v1/relay", "/v1/neighbours")
 # routes that name the node they speak for, right after the prefix
 _NODE_ROUTES = ("/v1/plane/", "/v1/coding/notes/", "/v1/coding/peers/", "/v1/coding/say/")
 
