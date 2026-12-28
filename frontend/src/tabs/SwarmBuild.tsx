@@ -190,7 +190,7 @@ export function SwarmBuild({ from }: { from?: string }) {
           {on.length > 1 && <Field label="Who leads"><select data-testid="swarm-build-lead" style={input} value={lead} onChange={(e) => setLeads(e.target.value)}>
             {on.map((r) => <option key={r} value={r}>{RUNS.find(([x]) => x === r)![1]}</option>)}</select></Field>}
           <Field label="Who reviews the whole"><select data-testid="swarm-build-reviewer" style={input} value={reviewer} onChange={(e) => setReviewer(e.target.value)}>
-            <option value="">{on.length > 1 ? "The lead" : "The same"}</option>
+            <option value="">{on.length > 1 ? "As the lead" : "The same"}</option>
             {RUNS.map(([r, title]) => <option key={r} value={r} disabled={!has(r)}>{title}</option>)}</select></Field>
           <Field label="Agents at once"><input {...RAW} data-testid="swarm-build-most" inputMode="numeric" style={input} value={most} placeholder="up to 8"
             onChange={(e) => setMost(e.target.value.trim())} /></Field>
