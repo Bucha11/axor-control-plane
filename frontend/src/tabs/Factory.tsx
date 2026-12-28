@@ -3,7 +3,8 @@
 // every minute (axor-wrap's agents/factory, the plane's routers/factory_api);
 // pausing and stopping need no signature, for they never go past what was
 // signed; approving a plan and trying again do. #/factory, and #/factory/<board>/<issue> for one issue.
-// Work handed over from the person's own tools (Orca, bb, T3 Code, Gnomish) is on the board beside the
+// Work handed over from the person's own tools (Orca, bb, T3 Code, Paseo, Vibe Kanban,
+// Symphony, Gas Town, Claude Squad, Gnomish) is on the board beside the
 // issues, with where it came from and what held where it ran; #/factory/<board>/<w-id> for one.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

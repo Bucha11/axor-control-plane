@@ -19,7 +19,7 @@ async function coding(page: Page) {
 }
 
 const TOOLS = {
-  known: ["orca", "bb", "t3code", "gnomish", "legion"], levels: ["per_call", "per_call_in_box", "contained", "result", "none"],
+  known: ["orca", "bb", "t3code", "paseo", "vibekanban", "symphony", "gastown", "claudesquad", "gnomish", "legion"], levels: ["per_call", "per_call_in_box", "contained", "result", "none"],
   machines: [{ machine_id: "m-ada", host: "KOMPUTER", online: true, last_seen: ago(2000), team: false, checks: true, tools: [
     { name: "orca", kind: "tool", version: "1.4.214", tested: true, level: "per_call", checked_ts: now() - 7200,
       connected: ["entry", "guard"], connect: "axor-wrap tools connect orca", wanted: [], low: false, last_check: null },
@@ -59,7 +59,7 @@ test("Tools: each computer's tools, their level, the command that connects one, 
   await expect(page.getByTestId("tool-m-ada-bb")).toContainText("BB_CLAUDE_CODE_EXECUTABLE points past the shim");
   await expect(page.getByTestId("tool-connect-m-ada-bb")).toHaveText("axor-wrap tools connect bb");
   await expect(page.getByTestId("tool-m-ada-bb").getByRole("button", { name: "copy" })).toBeVisible();
-  await expect(page.getByTestId("tools-missing-m-ada")).toHaveText("Not found here: T3 Code, Gnomish, Legion");
+  await expect(page.getByTestId("tools-missing-m-ada")).toHaveText("Not found here: T3 Code, Paseo, Vibe Kanban, Symphony, Gas Town, Claude Squad, Gnomish, Legion");
   // the plane starts nothing there: it asks the computer for a check
   await page.getByTestId("tool-check-m-ada-orca").click();
   await expect(page.getByTestId("tool-check-m-ada-orca")).toHaveText("Checking…");
@@ -189,7 +189,7 @@ test("Factory settings: work from T3 Code is taken once it is ticked, and signed
   await page.getByTestId("swarm-build-pick").selectOption({ label: repo });
   const outside = page.getByTestId("factory-sec-outside");
   await outside.locator("summary").click();
-  await expect(outside).toContainText("Orca, bb, T3 Code or Gnomish hand work to this factory.");
+  await expect(outside).toContainText("Orca, bb, T3 Code, Paseo or another of your tools hand work to this factory.");
   await page.getByTestId("factory-from-t3code").check();
   await expect(outside.locator("summary")).toContainText("T3 Code; in its box");
   await page.getByTestId("factory-on").click();
@@ -286,7 +286,8 @@ test("Factory settings: a repository that hands nothing to or from your tools si
 });
 
 for (const [launcher, agent, words, tag] of [["orca", "claude-code", "Claude Code via Orca", "0rca1234"],
-  ["t3code", "codex", "Codex via T3 Code", "7e3c0de1"]] as const) {
+  ["t3code", "codex", "Codex via T3 Code", "7e3c0de1"], ["paseo", "claude-code", "Claude Code via Paseo", "9a5e0a11"],
+  ["symphony", "codex", "Codex via Symphony", "5f0e1a22"], ["claudesquad", "claude-code", "Claude Code via Claude Squad", "c1a5d333"]] as const) {
 test(`Sessions: a session ${words.split(" via ")[1]} started reads ${words}`, async ({ page }) => {
   const node = `${agent}-KOMPUTER-${tag}`;
   await page.addInitScript(() => window.localStorage.setItem("axor-app", JSON.stringify({
