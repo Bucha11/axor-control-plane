@@ -272,6 +272,16 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/remote/hosts/{machine_id}/seen"): "read",
     # the Inbox: what waits for the caller, each part narrowed as its own surface is
     ("GET", "/v1/inbox"): "read",
+    # a colleague's computer, asked for and ended by people; the two computers
+    # say their steps with their own keys, and are asked through the relay
+    ("GET", "/v1/neighbours"): "read",
+    ("POST", "/v1/neighbours"): "operate",
+    ("POST", "/v1/neighbours/end"): "operate",
+    ("GET", "/v1/neighbours/{rid}"): "read|ingest",
+    ("POST", "/v1/neighbours/{rid}/{step}"): "ingest",
+    ("POST", "/v1/relay/{box}/ask"): "ingest",
+    ("POST", "/v1/relay/{box}/take"): "ingest",
+    ("POST", "/v1/relay/{box}/answer"): "ingest",
     # the top bar's search: each person's own
     ("GET", "/v1/search"): "read",
     # push (docs/push-v0.1.md): a person's own devices, whatever their role;

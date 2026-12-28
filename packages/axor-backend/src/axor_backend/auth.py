@@ -201,9 +201,6 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     ("/v1/programs/", "/finish", "ingest"),
     # a laptop posts where the issues it leads are (routers/factory_api)
     ("/v1/factory/", "/report", "ingest"),
-    # the two computers of a neighbour's request (routers/neighbours_api)
-    *(("/v1/neighbours/", f"/{x}", "ingest")
-      for x in ("offer", "answer", "joined", "again", "close")),
     ("/v1/remote/hosts/", "/notes-waiting", "ingest"),  # the laptop: notes for idle sessions
 )
 
@@ -222,7 +219,10 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/swarms/", "operate"),
     # a program: what its owner signed (routers/programs_api)
     ("/v1/programs/", "operate"),
-    # asking for a colleague's computer, or ending it
+    # asking for a colleague's computer, or ending it; then the two computers
+    # say their steps with their own keys (routers/neighbours_api)
+    ("/v1/neighbours/end", "operate"),
+    ("/v1/neighbours/", "ingest"),
     ("/v1/neighbours", "operate"),
     # one swarm's computer asks another's, sealed (routers/relay_api)
     ("/v1/relay/", "ingest"),
