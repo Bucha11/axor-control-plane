@@ -1711,7 +1711,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         <Section title="ACCOUNTS · which one a new session starts with">
           <MachineAccounts />
         </Section>
-        <Section title="YOUR TOOLS · Orca, bb, Gnomish, Legion and others">
+        <Section title="YOUR TOOLS · Orca, bb, T3 Code, Gnomish, Legion and others">
           <YourTools />
         </Section>
       </>)}

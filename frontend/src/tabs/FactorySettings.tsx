@@ -40,7 +40,7 @@ const ALL: FactoryWay[] = ["single", "tree", "swarm"];
 export const OUTSIDE: FactoryOutside = {
   from: [], ways: ["single", "tree"], go: { single: "never", tree: "never", swarm: "always", engine: "always" },
   at_once: 2, tokens_item: 0, deliver: ["branch"], level: "contained" };
-const FROM: [OutsideFrom, string][] = [["orca", "Orca"], ["bb", "bb"], ["gnomish", "Gnomish"], ["cli", "A terminal"], ["mcp", "Agents, through MCP"], ["acp", "ACP apps"]];
+const FROM: [OutsideFrom, string][] = [["orca", "Orca"], ["bb", "bb"], ["t3code", "T3 Code"], ["gnomish", "Gnomish"], ["cli", "A terminal"], ["mcp", "Agents, through MCP"], ["acp", "ACP apps"]];
 const OUT_WAYS: [OutsideWay, string][] = [["single", "One agent"], ["tree", "Tree"], ["swarm", "Swarm"], ["engine", "An engine"]];
 const GOES: [OutsideGo, string][] = [["never", "no go needed"], ["big", "a go when big"], ["always", "a go always"]];
 const HARNESS = ["claude-code", "codex", "pi"] as const;
@@ -229,7 +229,7 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
       </Section>
 
       <Section testId="factory-sec-outside" title="From your tools" now={out.from.length ? `${out.from.map((f) => FROM.find(([x]) => x === f)?.[1] ?? f).join(", ")}; ${LEVELS.find(([l]) => l === out.level)?.[2]}` : "none"}>
-        <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "0 0 4px" }}>Orca, bb or Gnomish hand work to this factory. What they send is outside text until you give the go.</p>
+        <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "0 0 4px" }}>Orca, bb, T3 Code or Gnomish hand work to this factory. What they send is outside text until you give the go.</p>
         <div style={two}>{FROM.map(([f, words]) => (
           <Tick key={f} testId={`factory-from-${f}`} label={words} on={out.from.includes(f)}
             onChange={(on) => { const from = tick(out.from, f, on, FROM.map(([x]) => x));

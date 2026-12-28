@@ -1133,7 +1133,7 @@ export interface Machine {
 /** What holds where an agent of a tool runs, the strongest first (docs/outside-tools-v0.1.md §7). */
 export type ToolLevel = "per_call" | "per_call_in_box" | "contained" | "result" | "none";
 /** A tool axor has an adapter for; a command engine has a name of its own. */
-export type KnownTool = "orca" | "bb" | "gnomish" | "legion";
+export type KnownTool = "orca" | "bb" | "t3code" | "gnomish" | "legion";
 /** One of the person's own tools on a computer, as its heartbeat says it. */
 export interface OutsideTool {
   name: KnownTool | string;
@@ -1199,7 +1199,7 @@ export interface ToolsView {
 }
 /** A tool_check job: one of the machine's tools checked again, through one agent. */
 export interface ToolCheckSpec { tool: string; runtime?: "claude-code" | "codex" }
-/** A tool_connect job (axor-wrap tools connect on that computer): runtimes for Orca and bb;
+/** A tool_connect job (axor-wrap tools connect on that computer): runtimes for Orca, bb and T3 Code;
  *  image and write for Gnomish; approve (the fingerprint Orca showed) for Orca; read_words for Legion. */
 export interface ToolConnectSpec {
   tool: KnownTool;
@@ -1264,7 +1264,7 @@ export interface FactorySettings {
   engines?: FactoryEngines;
 }
 /** Where work from outside is taken from, and how (docs/outside-tools-v0.1.md §4). */
-export type OutsideFrom = "orca" | "bb" | "gnomish" | "cli" | "mcp" | "acp";
+export type OutsideFrom = "orca" | "bb" | "t3code" | "gnomish" | "cli" | "mcp" | "acp";
 export type OutsideWay = FactoryWay | "engine";
 export type OutsideGo = "never" | "big" | "always";
 export interface FactoryOutside {
@@ -1296,7 +1296,7 @@ export interface FactoryFromOutside {
   source?: "github" | "work";
   /** its id (w-…), in place of an issue number */
   item?: string;
-  /** the tool that handed it over: orca, bb, gnomish, cli, mcp, acp */
+  /** the tool that handed it over: orca, bb, t3code, gnomish, cli, mcp, acp */
   from?: string;
   /** what held where it ran */
   level?: ToolLevel;
@@ -1548,7 +1548,7 @@ export interface RemoteSession {
   finished?: string;
   /** the id of the dialog its pane shows now (a `prompt` frame), "" for none; sealed machines only */
   prompt?: string;
-  /** which of the person's own tools started it (orca, bb, gnomish), "" or absent: none */
+  /** which of the person's own tools started it (orca, bb, t3code, gnomish, legion), "" or absent: none */
   launcher?: string;
 }
 

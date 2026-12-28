@@ -286,3 +286,45 @@ async def test_the_go_for_work_from_outside_is_a_signing_request(
     assert {k: v for k, v in q.items() if k not in ("id", "status", "asked_at")} == go
     for bad in ({"item": "7"}, {"item": 7}, {"item": "w-7f3a2c", "issue": 7}):
         assert (await c.post(url, json={**go, **bad})).status_code == 400, bad
+
+
+T3 = {"name": "t3code", "version": "0.1.17", "tested": True, "level": "per_call",
+      "checked_ts": 1767000000, "connected": ["entry", "guard"]}
+
+
+async def test_t3_code_is_a_tool_a_launcher_and_a_source_of_work(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """T3 Code (§6.4) is one of the tools: a computer says it, the page names it
+    with the command that connects it, a factory that takes work from it asks
+    its level of it, and its sessions and items say it."""
+    c = client
+    me, key = await _developer(c, priv, "ada")
+    settings = {**FACTORY["settings"], "outside": {"from": ["t3code"], "level": "per_call"}}
+    repos = [{**REPOS[0], "factory": {**FACTORY, "settings": settings}}]
+    await _beat(c, key, repos=repos, tools=[{**T3, "level": "none", "connected": []}])
+    [m] = (await c.get("/v1/tools", headers=me)).json()["machines"]
+    [t3] = m["tools"]
+    connect = "axor-wrap tools connect t3code"
+    assert (t3["name"], t3["kind"], t3["connect"]) == ("t3code", "tool", connect)
+    assert t3["low"]
+    assert t3["wanted"] == [{"repo": "acme/shop", "path": "/home/ada/shop", "level": "per_call"}]
+    assert "t3code" in (await c.get("/v1/tools", headers=me)).json()["known"]
+    [low] = (await c.get("/v1/inbox", headers=me)).json()["tools_low"]
+    assert (low["tool"], low["name"], low["connect"]) == ("t3code", "T3 Code", connect)
+    await _beat(c, key, repos=repos, tools=[T3])
+    assert (await c.get("/v1/inbox", headers=me)).json()["tools_low"] == []
+
+
+async def test_a_t3_code_session_and_item_say_t3_code(open_plane: httpx.AsyncClient) -> None:
+    c = open_plane
+    node = "codex-KOMPUTER-5e1f0a2b"
+    r = await c.post(f"/v1/plane/{node}/profile", json={
+        "kind": "coding", "agent": "codex", "developer": "dev-1", "launcher": "t3code"})
+    assert r.status_code == 200, r.text
+    kinds = await c.app_state.store.node_kinds()  # type: ignore[attr-defined]
+    assert kinds[node]["launcher"] == "t3code"
+    url = "/v1/factory/acme-shop-1"
+    item = {**ITEM, "item": "w-3c0de1", "from": "t3code", "branch": "axor/work/w-3c0de1"}
+    assert (await c.post(f"{url}/report", json={**BOARD, "issues": [item]})).status_code == 200
+    [b] = (await c.get("/v1/factory")).json()["boards"]
+    assert b["issues"][0]["from"] == "t3code"

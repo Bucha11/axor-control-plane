@@ -1,5 +1,5 @@
 // Settings → Machines → Your tools (docs/outside-tools-v0.1.md §6, §10, §11):
-// on each computer of yours, Orca, bb, Gnomish and Legion, found or not, how
+// on each computer of yours, Orca, bb, T3 Code, Gnomish and Legion, found or not, how
 // much of Axor holds in each, and Add / Remove / Check again — no terminal.
 // "Other tool": a named command engine, added to a repository's factory
 // settings and signed there as the rest of them; and, for a tool that speaks
@@ -15,7 +15,7 @@ import { CopyButton, ToolButtons, type ToolMachine } from "./ToolConnect";
 import { DEFAULTS, ENGINE_NAME, askToSign } from "../tabs/FactorySettings";
 import { PARTS, levelTone, levelWords, toolWords } from "../toolWords";
 
-const KNOWN: KnownTool[] = ["orca", "bb", "gnomish", "legion"];
+const KNOWN: KnownTool[] = ["orca", "bb", "t3code", "gnomish", "legion"];
 const field: React.CSSProperties = { fontFamily: MONO, fontSize: 14, padding: "8px 10px", border: `1px solid ${C.line}`,
   borderRadius: 8, background: C.panel, color: C.text, minWidth: 0, width: "100%", boxSizing: "border-box" };
 

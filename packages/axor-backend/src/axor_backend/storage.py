@@ -452,7 +452,7 @@ node_profiles = Table(
     # {state: paused | stopped | running, cap, by, device, ts} — never the
     # node's desired state, which is what an operator signed
     Column("held", _JSON, nullable=True),
-    # which of the person's own tools started it ("orca", "bb", "gnomish",
+    # which of the person's own tools started it ("orca", "bb", "t3code", "gnomish",
     # "legion"; "" for none or unknown): Sessions says "via Orca" (0063)
     Column("launcher", String(16), nullable=False, server_default=""),
 )
@@ -780,7 +780,7 @@ machines = Table(
     Column("running", Integer, nullable=True),
     Column("quiet_ts", String(40), nullable=True),
     Column("back_ts", String(40), nullable=True),
-    # the person's own tools there (Orca, bb, Gnomish, Legion, command
+    # the person's own tools there (Orca, bb, T3 Code, Gnomish, Legion, command
     # engines), a JSON list its last heartbeat that said them gave (0063)
     Column("tools", Text, nullable=True),
 )

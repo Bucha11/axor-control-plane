@@ -1315,7 +1315,7 @@ async def build_excision(node_id: str, body: dict, request: Request) -> dict:
 
 _PROFILE_KINDS = ("agent", "coding", "tree")
 # the tools that may start a session of their own (docs/outside-tools-v0.1.md §8.1)
-LAUNCHERS = ("orca", "bb", "gnomish", "legion")
+LAUNCHERS = ("orca", "bb", "t3code", "gnomish", "legion")
 _PROVIDER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 _REGIONS = ("cn", "global", "local")
 

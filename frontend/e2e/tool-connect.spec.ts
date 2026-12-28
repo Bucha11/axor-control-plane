@@ -1,6 +1,6 @@
 // Your own tools added in Settings, with no terminal (docs/outside-tools-v0.1.md
 // §6, §8.3, §10, §11.3): Settings → Machines → Your tools lists each of Orca,
-// bb, Gnomish and Legion per computer; Add, Remove and Check again are machine
+// bb, T3 Code, Gnomish and Legion per computer; Add, Remove and Check again are machine
 // jobs that computer runs, their steps shown as they come; Orca's ask to trust
 // its plugin is answered from the page; Gnomish takes an image and whether its
 // project file changes; Legion only once its words were read. "Other tool"
@@ -60,13 +60,14 @@ test("Settings: Orca is added with the agents it guards, trusted from the page, 
   await m.beat([tool("orca"), tool("gnomish", { level: "contained" })]);
   await coding(page);
   await goHash(page, "settings?tab=machines");
-  await expect(page.getByText("YOUR TOOLS · Orca, bb, Gnomish, Legion and others")).toBeVisible();
+  await expect(page.getByText("YOUR TOOLS · Orca, bb, T3 Code, Gnomish, Legion and others")).toBeVisible();
   const box = page.getByTestId(`your-tools-${m.id}`);
   await expect(box).toContainText(`KOMPUTER-${tag}`);
   // one that is not there: one line, and nothing else
   await expect(page.getByTestId(`settings-tool-${m.id}-bb`)).toHaveText("bb · not on this computer");
   await expect(page.getByTestId(`settings-tool-${m.id}-bb`).getByRole("button")).toHaveCount(0);
   await expect(page.getByTestId(`settings-tool-${m.id}-legion`)).toHaveText("Legion · not on this computer");
+  await expect(page.getByTestId(`settings-tool-${m.id}-t3code`)).toHaveText("T3 Code · not on this computer");
   const id = `${m.id}-orca`;
   await expect(page.getByTestId(`settings-tool-version-${id}`)).toHaveText("1.4.214");
   await expect(page.getByTestId(`settings-tool-level-${id}`)).toHaveText("not guarded");
@@ -123,6 +124,43 @@ test("Settings: Orca is added with the agents it guards, trusted from the page, 
   expect([check.kind, check.spec]).toEqual(["tool_check", { tool: "orca" }]);
 });
 
+test("Settings and Tools: T3 Code is added with the agents it guards, and removed", async ({ page, request }) => {
+  const tag = uniqueNode("t3").replace(/[^a-z0-9]/g, "").slice(-14);
+  const m = computer(request, tag);
+  await m.beat([tool("t3code", { version: "0.1.17" })]);
+  await coding(page);
+  await goHash(page, "settings?tab=machines");
+  const id = `${m.id}-t3code`;
+  const row = page.getByTestId(`settings-tool-${id}`);
+  await expect(row).toContainText("T3 Code");
+  await expect(page.getByTestId(`settings-tool-version-${id}`)).toHaveText("0.1.17");
+  await expect(page.getByTestId(`settings-tool-level-${id}`)).toHaveText("not guarded");
+  await expect(page.getByTestId(`tool-connect-${id}`)).toHaveText("axor-wrap tools connect t3code");
+  // which of its agents get the guard: both found, Claude Code only asked
+  await expect(page.getByTestId(`tool-runtime-${id}-codex`)).toBeChecked();
+  await page.getByTestId(`tool-runtime-${id}-codex`).uncheck();
+  await page.getByTestId(`tool-add-${id}`).click();
+  const add = await m.next();
+  expect([add.kind, add.spec]).toEqual(["tool_connect", { tool: "t3code", runtimes: ["claude-code"] }]);
+  expect((await m.steps(add.job_id, { done: 1, total: 4, current: "axor_work",
+    notes: ["T3 Code: axor is one of its providers (a local ACP command), beside Claude and Codex"] })).status()).toBe(200);
+  await expect(page.getByTestId(`tool-steps-${id}`)).toContainText("✓ T3 Code: axor is one of its providers");
+  await m.beat([tool("t3code", { version: "0.1.17", level: "per_call", connected: ["entry", "guard"] })]);
+  await m.finish(add.job_id, { state: "done", result: { level: "per_call", steps: [
+    { what: "T3 Code: axor is one of its providers (a local ACP command), beside Claude and Codex", done: true },
+    { what: "t3code · claude-code: passed", done: true }] } });
+  await expect(page.getByTestId(`tool-steps-${id}-level`)).toHaveText("Now: every call checked");
+  await expect(page.getByTestId(`settings-tool-connected-${id}`)).toHaveText("connected: hands work to Axor, guard");
+
+  // the Tools tab: the same row, and Remove
+  await goHash(page, "tools");
+  await expect(page.getByTestId(`tool-${id}`)).toContainText("T3 Code");
+  await expect(page.getByTestId(`tool-level-${id}`)).toHaveText("every call checked");
+  await page.getByTestId(`tool-remove-${id}`).click();
+  const off = await m.next();
+  expect([off.kind, off.spec]).toEqual(["tool_disconnect", { tool: "t3code" }]);
+});
+
 test("Settings: Gnomish takes its image and whether its project file changes; Legion needs its words read", async ({ page, request }) => {
   const tag = uniqueNode("gl").replace(/[^a-z0-9]/g, "").slice(-14);
   const m = computer(request, tag);
@@ -163,7 +201,7 @@ test("Settings: another tool is a command engine signed into a repository's fact
     agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
     repos: [{ path: "/home/ada/other", label: "other", skills: [], factory: factory("acme/other") },
             { path: `/home/ada/${slug}`, label: slug, skills: [], factory: factory(repo) }] }] } }));
-  await page.route("**/v1/tools", (r) => r.fulfill({ json: { machines: [], known: ["orca", "bb", "gnomish", "legion"], levels: [] } }));
+  await page.route("**/v1/tools", (r) => r.fulfill({ json: { machines: [], known: ["orca", "bb", "t3code", "gnomish", "legion"], levels: [] } }));
   await goHash(page, "settings?tab=machines");
   await expect(page.getByTestId("your-tools-none")).toBeVisible();
   const other = page.getByTestId("other-tool");
@@ -195,7 +233,7 @@ test("Settings: another tool is a command engine signed into a repository's fact
 test("Settings: a repository with no factory yet is told to turn one on", async ({ page }) => {
   await coding(page);
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [] } }));
-  await page.route("**/v1/tools", (r) => r.fulfill({ json: { machines: [], known: ["orca", "bb", "gnomish", "legion"], levels: [] } }));
+  await page.route("**/v1/tools", (r) => r.fulfill({ json: { machines: [], known: ["orca", "bb", "t3code", "gnomish", "legion"], levels: [] } }));
   await goHash(page, "settings?tab=machines");
   await expect(page.getByTestId("other-tool-no-factory")).toHaveText("Turn on a factory for a repository first.");
   await expect(page.getByTestId("other-tool-mcp")).toBeVisible();

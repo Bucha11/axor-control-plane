@@ -1,9 +1,9 @@
-# Your own tools with axor: Orca, bb, Gnomish, Legion (v0.1)
+# Your own tools with axor: Orca, bb, T3 Code, Gnomish, Legion (v0.1)
 
 A person who already works with another orchestrator, swarm or factory keeps it
 and adds axor where they want it:
 
-- **Their tool hands work to axor.** From Orca, bb or a Gnomish stage, a task
+- **Their tool hands work to axor.** From Orca, bb, T3 Code or a Gnomish stage, a task
   goes to axor's factory on this computer (`single`, `tree` or `swarm`), and a
   checked commit comes back, with questions and Stop on the way.
 - **Axor hands work to their tool.** A lead's piece, or a whole issue, is done by
@@ -24,12 +24,14 @@ journal of outside text per repository). Changed: `agents/factory.py`,
 `Factory.tsx`, `FactorySettings.tsx`, `Sessions.tsx`.
 
 What each tool is, as read in its code (Orca 1.4.214 at `10f03d37`, bb at
-`12ebafd`, gnomish-factory 0.2.0, legion 0.0.1 at `0a195b7`):
+`12ebafd`, T3 Code 0.1.17 at `a9964d7d`, gnomish-factory 0.2.0, legion 0.0.1 at
+`0a195b7`):
 
 | | Starts | Agents' sign-in | Hooks of the person's CLI | Licence |
 |---|---|---|---|---|
 | Orca | `claude`, `codex`, … from PATH, in its terminals; worktrees in `~/orca/workspaces` | the CLI's own | run: Orca adds its own beside them | MIT |
 | bb | Claude Code through the Agent SDK with `settingSources: user, project, local`; `codex app-server`; ACP agents; worktrees in `~/.bb/plugins/environment-git-worktree/host-data/worktrees` | the CLI's own | run | MIT |
+| T3 Code | Claude Code through the Agent SDK (`settingSources` left to the SDK: user, project, local); `codex app-server`; ACP agents; all by the bare name on the login shell's PATH; worktrees in `~/.t3/worktrees` | the CLI's own | run | MIT |
 | Gnomish | `claude -p` in a container per round, `--setting-sources=user` on an empty config, image with `allowManagedHooksOnly` | `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`, or a key | off; managed hooks only | Apache-2.0 |
 | Legion | `pi`, `codex`, `claude-code` as Harbor trials in containers or on HF Jobs | API keys only; sign-in is blanked on purpose | none | none found |
 
@@ -39,7 +41,7 @@ What each tool is, as read in its code (Orca 1.4.214 at `10f03d37`, bb at
 
 | Question | Decision | Why |
 |---|---|---|
-| Which way for which tool | Orca and bb hand work to axor. Gnomish both ways. Legion only takes work from axor. | Orca and bb start the same CLIs axor starts; as engines under axor they would add a second orchestrator round one agent. Gnomish's `program` executor lets a stage call out; Legion has no such door without a change in its code. |
+| Which way for which tool | Orca, bb and T3 Code hand work to axor. Gnomish both ways. Legion only takes work from axor. | Orca, bb and T3 Code start the same CLIs axor starts; as engines under axor they would add a second orchestrator round one agent. Gnomish's `program` executor lets a stage call out; Legion has no such door without a change in its code. |
 | One entry or one per tool | One: `axor-wrap work`, a CLI, an MCP server and an ACP agent over one local API. Each tool's adapter is a thin caller of it. | Every tool calls a command, an MCP server or an ACP agent. Nothing per tool lives below the entry. |
 | Where work from outside goes | Into the factory of that repository, as an item beside its issues. | Limits, ways, checkpoints, the board, Stop, the gates and the token ceilings are there and signed. A second path would need all of them again. |
 | Who may start a swarm from outside | The repository's factory settings say which tools may submit and which ways they may ask for. A `swarm` from outside waits for a person's go unless the settings say otherwise. | The caller is an agent that may have read a page telling it to start one. |
@@ -161,7 +163,7 @@ New group in the factory settings, signed with the rest (`factory_settings.py`):
 
 | Field | Default | Meaning |
 |---|---|---|
-| `outside.from` | `[]` | Tools whose submissions are taken: `orca`, `bb`, `gnomish`, `cli`, `mcp`, `acp`. Empty: none. |
+| `outside.from` | `[]` | Tools whose submissions are taken: `orca`, `bb`, `t3code`, `gnomish`, `cli`, `mcp`, `acp`. Empty: none. |
 | `outside.ways` | `["single", "tree"]` | Ways they may ask for. `auto` is taken when every way it may choose is here. |
 | `outside.go` | `{"single": "never", "tree": "never", "swarm": "always", "engine": "always"}` | When a person's go is needed before work begins: `never`, `big` (the planner judged it large), `always`. |
 | `outside.at_once` | 2 | Items from outside worked on at once; counted inside the factory's `at_once`. |
@@ -326,6 +328,47 @@ executor: {type: program, name: axor}
 Its gates run in Gnomish after the stage, as for any stage. axor's own gates
 have run before.
 
+### 6.4 T3 Code
+
+T3 Code has no plugins and no worktree event. What it reads is its settings
+file, `<home>/userdata/settings.json` (`~/.t3` unless `T3CODE_HOME`); the
+running server reads it again as soon as it changes. `axor-wrap tools connect
+t3code` does, and `disconnect` undoes, each step asked:
+
+1. Adds axor as a provider, a local ACP command (in T3 Code: Settings →
+   Providers → Add provider → Local ACP command):
+   `providerInstances.axor = {"driver": "acpRegistry", "displayName": "axor",
+   "enabled": true, "config": {"source": "local", "commandPath": <python>,
+   "commandArgs": ["-P", "-m", "axor_wrap.cli", "work", "acp", "--from",
+   "t3code"]}}`. It is in T3 Code's model picker beside Claude and Codex; a
+   thread on it is an item of the factory of its folder's repository, `from:
+   t3code`. A provider named `axor` that is not axor's stops the step.
+2. Gives every agent T3 Code starts axor's work tools: `mcpServers.axor_work =
+   {"enabled": true, "transport": {"type": "stdio", "command": <python>, "args":
+   [..., "work", "mcp", "--from", "t3code"], "env": []}}` (Settings → Tools).
+3. Marks its agents: `AXOR_LAUNCHER=t3code` in the `environment` of each Claude
+   and Codex provider (`claudeAgent`, `codex`, and any other instance of those
+   drivers; the default ones are made when the file has none, and removed
+   again by `disconnect` if nothing else was added to them). T3 Code puts
+   `T3CODE_THREAD_ID` into Claude Code's environment, but `codex app-server`
+   serves many threads and has it only in its shells.
+4. Installs the guard as for Orca, and puts axor's hooks also in each Claude or
+   Codex home a provider is pointed at (`config.homePath`,
+   `config.shadowHomePath`, `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in its
+   environment, in `~/.t3/service.env` or in T3 Code's processes). T3 Code
+   finds `claude` and `codex` on the PATH of the person's login shell, where
+   `~/.axor/bin` is first. `tools check t3code` says by name what takes an
+   agent past it: a provider's `config.binaryPath` outside the shim, a home
+   without axor's hooks, Claude launch arguments `--bare` or `--setting-sources`
+   without `user`, Codex hooks switched off in its launch arguments or in
+   `T3CODE_CODEX_LAUNCH_ARGS`, a `PATH` of the provider's own that finds the
+   agent first, and Codex `setupMode: managed` (T3 Code's own copy of Codex).
+5. Runs `tools check t3code`.
+
+Writes to the file are whole and atomic, and keep its mode. A file that is not
+a JSON object is left as it is, and the step stops with "fix it first". The
+journal needs nothing: each worktree's sidecar opens it itself (§9).
+
 ## 7. Levels of the guard
 
 Each place an agent of a tool runs has one level. It is measured by
@@ -333,11 +376,11 @@ Each place an agent of a tool runs has one level. It is measured by
 
 | Level | What holds | Where |
 |---|---|---|
-| `per_call` | Every tool call goes through axor's rules and the outside-text marks; the session is on the plane; the result passes axor's gate where axor takes it. | Orca and bb with the guard installed; Gnomish with the axor image (§8.3). |
+| `per_call` | Every tool call goes through axor's rules and the outside-text marks; the session is on the plane; the result passes axor's gate where axor takes it. | Orca, bb and T3 Code with the guard installed; Gnomish with the axor image (§8.3). |
 | `per_call_in_box` | As `per_call`, but the rules run inside the tool's container. What they recorded there is shown, and not trusted for the result. | Gnomish with the axor image. |
 | `contained` | The tool's own container and network list; axor's gate on the result. | Gnomish without the axor image. |
 | `result` | axor's gate on the result, nothing else. | Legion. |
-| `none` | Nothing: the tool runs agents axor does not see, and their result is not taken by axor. | Orca or bb without the guard, or after a check failed. |
+| `none` | Nothing: the tool runs agents axor does not see, and their result is not taken by axor. | Orca, bb or T3 Code without the guard, or after a check failed. |
 
 - The level goes with the work: on the item, the leaf in a lead's tree, the
   session in Sessions, and the tool on its page.
@@ -347,9 +390,9 @@ Each place an agent of a tool runs has one level. It is measured by
 
 ## 8. The guard inside each tool
 
-### 8.1 Orca and bb
+### 8.1 Orca, bb and T3 Code
 
-- The person's user-level hooks run in both (they load user settings). The shim
+- The person's user-level hooks run in all three (they load user settings). The shim
   keeps them on in a repository that switches hooks off
   (`agents/hooks_on.py`): for a CLI that is not on a terminal (bb's SDK and
   `codex app-server`, Orca's structured chats) the shim already steps aside
@@ -359,8 +402,8 @@ Each place an agent of a tool runs has one level. It is measured by
   `agents install codex` merges with them and keeps its own; `tools check`
   fails when axor's entries are gone after Orca started a Codex agent.
 - **Sessions from other tools show which.** The hook reads `ORCA_WORKTREE_ID` /
-  `ORCA_TERMINAL_HANDLE` (Orca), `BB_THREAD_ID` (bb), `GNOMISH_TASK_ID`
-  (Gnomish), or `AXOR_LAUNCHER`, and sends `launcher` with the session's
+  `ORCA_TERMINAL_HANDLE` (Orca), `BB_THREAD_ID` (bb), `T3CODE_THREAD_ID` (T3
+  Code), `GNOMISH_TASK_ID` (Gnomish), or `AXOR_LAUNCHER`, and sends `launcher` with the session's
   profile (`POST /v1/plane/{node}/profile`, new field `launcher`, one of the
   known names or `""`). Sessions shows "via Orca". The host list keeps the
   sessions as it does today.
@@ -425,7 +468,9 @@ axor-wrap tools check <tool> [--json] [--runtime claude-code|codex]
 ```
 
 - **Detect** (`list`): `orca --version` (through `$ORCA_CLI_COMMAND`, else
-  `orca-ide` on Linux, else `orca`), `bb --version`, `gnomish --version`,
+  `orca-ide` on Linux, else `orca`), `bb --version`, `t3 --version` (on PATH,
+  else `$T3CODE_INSTALL_BIN_DIR` or `~/.local/bin`; it prints `t3 v0.1.17`),
+  `gnomish --version`,
   `legion --version` (or its Python package). A version outside the adapter's
   tested ones is shown as such.
 - **Check** gives one task through the tool itself, with the person's sign-in,
@@ -441,7 +486,15 @@ axor-wrap tools check <tool> [--json] [--runtime claude-code|codex]
      --repo id:<a scratch repository the check makes>`, then `check --wait
      --types worker_done --timeout-ms 600000 --peek`. bb: `bb thread spawn
      --project <scratch project> --new-environment worktree --prompt-file F
-     --json`, `bb thread wait <id> --timeout 10m --json`. Gnomish: `gnomish run
+     --json`, `bb thread wait <id> --timeout 10m --json`. T3 Code (its server
+     running): `t3 project add <scratch> --title "axor tool check"`, the
+     project at `defaultRuntimeMode: full-access` in
+     `projectSettingsOverrides` while the check lasts, then `t3 thread start
+     <project> - --provider claudeAgent|codex --model <its smallest>
+     --worktree main --branch axor-check-<n>-<random> --json` with the task on
+     stdin, and `t3 thread show <id> --messages 0 --json` every 5 s until the
+     run ends; a thread that waits for an answer fails the check at once. After:
+     `t3 project remove <id> --force` and the override removed. Gnomish: `gnomish run
      --dir=<scratch> --task-file=F --mode=git` with a one-stage pipeline the
      check writes. Legion: `legion launch <scratch spec> --dry-run --json`
      (only that it starts; its level is `result` whatever happens).
@@ -577,7 +630,7 @@ check can see it was read).
 ### 12.2 Factory
 
 - Items from outside are on the board with their source ("from Orca", "from
-  bb", "from Gnomish") and their level. An item that waits for a go has the
+  bb", "from T3 Code", "from Gnomish") and their level. An item that waits for a go has the
   button, for those who may sign.
 - An engine leaf is in a lead's tree with the engine's name and level.
 - The settings page has the group "From your tools" (§4) and "Engines" (§11),
@@ -585,7 +638,7 @@ check can see it was read).
 
 ### 12.3 Sessions
 
-A session from another tool reads "via Orca", "via bb".
+A session from another tool reads "via Orca", "via bb", "via T3 Code".
 
 ## 13. Order of work
 
@@ -595,8 +648,8 @@ A session from another tool reads "via Orca", "via bb".
 3. The factory's sources (§3.5), then the work API, items and states (§3), then
    the settings group `outside` and the go (§4).
 4. `work` CLI, MCP and ACP (§5).
-5. `tools list|connect|check` with Orca and bb (§6.1, §6.2, §10), and their
-   plugins.
+5. `tools list|connect|check` with Orca, bb and T3 Code (§6.1, §6.2, §6.4,
+   §10), and their plugins or settings.
 6. The engine contract in the keeper and `start_agent(engine)` (§11.1), the
    settings `engines`; the command engine (§11.4).
 7. Gnomish: executor (§6.3), image (§8.3), engine (§11.2).
@@ -631,6 +684,21 @@ axor-wrap:
 - **bb**, the same: `acp-axor` appears in the composer and runs a `tree` to a
   branch; an agent in bb uses `axor_submit`; `BB_CLAUDE_CODE_EXECUTABLE`
   pointing past the shim is reported by name.
+- **T3 Code**, with a stand-in `t3` that plays its CLI at 0.1.17 (`--version`,
+  `project add|remove`, `thread start|show`, and the agent sessions its Claude
+  and Codex providers would start): `connect` adds the provider, `axor_work`
+  and `AXOR_LAUNCHER` beside the person's own entries, keeps the file's mode,
+  and `disconnect` leaves the file as it was; a provider named `axor` that is
+  not axor's, and a file that is not JSON, stop it unchanged; each override of
+  §6.4 is reported by name, and a turned-off provider is not; a Claude or Codex
+  home of a provider, of `service.env` or of T3 Code's processes gets axor's
+  hooks; the check passes at `per_call` for Claude Code and Codex, fails for
+  Codex without the mark before it starts, and for an unguarded, unmarked or
+  leaking agent; a thread that waits for an answer is not waited for; no
+  running server is said; `work mcp|acp --from t3code` submit as `t3code`, and
+  are refused when the settings do not name it; the console's `tool_connect`
+  with `runtimes`. On a machine where T3 Code is installed and signed in, the
+  same check at the tested version is in the release checklist.
 - **Gnomish**: the executor in a two-stage pipeline (axor, then Gnomish's
   `command` check) completes, fails as `quality` and as `infrastructure` (in
   the container, without the host binding); the image refuses a call without a
@@ -651,6 +719,12 @@ The plane and the console:
 - `tools` in the heartbeat is stored and shown per computer; `tool_check` is
   given only to a computer that lists it; Sessions shows "via Orca"; the board
   shows the source, the level and the go button only to who may sign.
+- T3 Code: `t3code` is taken as a tool, a launcher and `outside.from`; its row
+  in Settings → Your tools and in Tools shows `axor-wrap tools connect t3code`,
+  Add asks which agents to guard and sends `{tool: t3code, runtimes}`, Remove
+  sends `tool_disconnect`; the factory settings' "T3 Code" tick signs
+  `from: ["t3code"]`; the board says "from T3 Code" and Sessions "Codex via T3
+  Code".
 
 ## 15. What an attacker gets
 
@@ -670,8 +744,8 @@ The plane and the console:
 ## 16. Not done
 
 - Legion as a caller of axor: it needs a harness adapter in Legion's own code.
-- Orca and bb as engines under axor: they would start the same CLIs axor starts.
-- Other tools (Paseo, T3 Code, Emdash, Claude Squad, Gas Town, Symphony): each
+- Orca, bb and T3 Code as engines under axor: they would start the same CLIs axor starts.
+- Other tools (Paseo, Emdash, Claude Squad, Gas Town, Symphony): each
   needs an adapter on §5 or §11, and is not specified here.
 - Cloud agents (Copilot coding agent, cloud Codex or Claude Code): no process
   on this computer to guard; their pull requests pass only the repository's own

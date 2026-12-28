@@ -1,5 +1,5 @@
 // Your own tools on your computers (docs/outside-tools-v0.1.md §12.1): Orca,
-// bb, Gnomish, Legion and named command engines, as each computer's heartbeat
+// bb, T3 Code, Gnomish, Legion and named command engines, as each computer's heartbeat
 // says them (routers/tools_api) — the version, whether it was tested, how much
 // of Axor holds there, when that was last checked, what is connected. A tool
 // not connected has "Add" (a tool_connect job its computer runs; Remove is
@@ -21,7 +21,7 @@ export function Tools() {
   return (
     <div data-testid="tools" style={{ maxWidth: 860, margin: "0 auto", fontFamily: SANS, color: C.text }}>
       <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>Tools</h1>
-      <p style={{ margin: "4px 0 0", fontSize: 14, color: C.mut, lineHeight: 1.5 }}>Orca, bb, Gnomish and Legion on your computers, and how much of Axor holds in each.</p>
+      <p style={{ margin: "4px 0 0", fontSize: 14, color: C.mut, lineHeight: 1.5 }}>Orca, bb, T3 Code, Gnomish and Legion on your computers, and how much of Axor holds in each.</p>
       {q.isError && <p style={{ color: C.red, fontSize: 14 }}>{errorWords((q.error as Error).message)}</p>}
       {q.isSuccess && !machines.length && <p data-testid="tools-none" style={{ fontSize: 15, color: C.mut, marginTop: 18 }}>
         No computer has said its tools yet. Update axor-wrap there and run <code>axor-wrap tools list</code>.</p>}

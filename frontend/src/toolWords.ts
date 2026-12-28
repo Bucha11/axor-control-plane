@@ -4,7 +4,7 @@
 import type { ToolLevel } from "./api";
 import type { Tone } from "./components/Look";
 
-export const TOOL_WORDS: Record<string, string> = { orca: "Orca", bb: "bb", gnomish: "Gnomish", legion: "Legion" };
+export const TOOL_WORDS: Record<string, string> = { orca: "Orca", bb: "bb", t3code: "T3 Code", gnomish: "Gnomish", legion: "Legion" };
 export const toolWords = (name: string) => TOOL_WORDS[name] ?? name;
 /** What of Axor is connected to a tool. */
 export const PARTS: Record<string, string> = { entry: "hands work to Axor", guard: "guard", engine: "engine" };

@@ -20,6 +20,8 @@ type Runtime = "claude-code" | "codex";
 const RUNTIME: Record<Runtime, string> = { "claude-code": "Claude Code", codex: "Codex" };
 const small = { padding: "6px 12px", minHeight: 36, fontSize: 14 };
 const IMAGE = /^[a-z0-9][a-z0-9._/:@-]{0,199}$/;
+/** The tools whose agents are your own Claude Code and Codex: Add says which to guard. */
+const GUARDED = ["orca", "bb", "t3code"];
 const live = (s?: string) => s === "queued" || s === "running";
 
 const NOT_DONE = " — not done";
@@ -50,7 +52,8 @@ export function CopyButton({ text, testId }: { text: string; testId?: string }) 
 export function ToolButtons({ t, machine }: { t: ToolRow; machine: ToolMachine }) {
   const qc = useQueryClient();
   const id = `${machine.machine_id}-${t.name}`;
-  const known = ["orca", "bb", "gnomish", "legion"].includes(t.name) && t.kind === "tool";
+  const known = ["orca", "bb", "t3code", "gnomish", "legion"].includes(t.name) && t.kind === "tool";
+  const guards = GUARDED.includes(t.name);
   const found = (machine.agents ?? []).filter((a): a is Runtime => a === "claude-code" || a === "codex");
   const [runtimes, setRuntimes] = useState<Runtime[]>(found);
   const [image, setImage] = useState("");
@@ -74,7 +77,7 @@ export function ToolButtons({ t, machine }: { t: ToolRow; machine: ToolMachine }
   const add = useMutation({
     mutationFn: (approve?: string) => {
       const spec: ToolConnectSpec = { tool: t.name as ToolConnectSpec["tool"] };
-      if (t.name === "orca" || t.name === "bb") spec.runtimes = runtimes;
+      if (guards) spec.runtimes = runtimes;
       if (t.name === "gnomish") { if (image.trim()) spec.image = image.trim(); spec.write = write; }
       if (t.name === "orca" && approve) spec.approve = approve;
       if (t.name === "legion") spec.read_words = true;
@@ -106,7 +109,7 @@ export function ToolButtons({ t, machine }: { t: ToolRow; machine: ToolMachine }
     <div data-testid={`tool-buttons-${id}`} style={{ marginTop: 10 }}>
       {/* what Add takes: the agents to guard, the image, Legion's words */}
       {known && !connected && machine.connects && !busy && !ask && <div style={{ marginBottom: 8, fontSize: 14 }}>
-        {(t.name === "orca" || t.name === "bb") && (found.length
+        {guards && (found.length
           ? <div>Guard in: {found.map((r) => <span key={r}>{tick(RUNTIME[r], runtimes.includes(r),
               (on) => setRuntimes(found.filter((x) => x === r ? on : runtimes.includes(x))), `tool-runtime-${id}-${r}`)}</span>)}</div>
           : <div style={{ color: C.mut }}>No Claude Code or Codex here to guard.</div>)}

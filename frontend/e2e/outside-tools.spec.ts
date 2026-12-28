@@ -2,7 +2,7 @@
 // computer, the Inbox line when one is guarded less than a factory asks, work
 // from Orca on the factory's board with its level and a go only for who signs,
 // an engine leaf in a lead's tree, the settings' "From your tools" and
-// "Engines", and a session started by Orca read "via Orca".
+// "Engines", and a session started by Orca read "via Orca"; the same for T3 Code.
 import { expect, test, type Page } from "@playwright/test";
 import { BACKEND, goHash, setConnection, uniqueNode } from "./helpers";
 
@@ -19,7 +19,7 @@ async function coding(page: Page) {
 }
 
 const TOOLS = {
-  known: ["orca", "bb", "gnomish", "legion"], levels: ["per_call", "per_call_in_box", "contained", "result", "none"],
+  known: ["orca", "bb", "t3code", "gnomish", "legion"], levels: ["per_call", "per_call_in_box", "contained", "result", "none"],
   machines: [{ machine_id: "m-ada", host: "KOMPUTER", online: true, last_seen: ago(2000), team: false, checks: true, tools: [
     { name: "orca", kind: "tool", version: "1.4.214", tested: true, level: "per_call", checked_ts: now() - 7200,
       connected: ["entry", "guard"], connect: "axor-wrap tools connect orca", wanted: [], low: false, last_check: null },
@@ -59,7 +59,7 @@ test("Tools: each computer's tools, their level, the command that connects one, 
   await expect(page.getByTestId("tool-m-ada-bb")).toContainText("BB_CLAUDE_CODE_EXECUTABLE points past the shim");
   await expect(page.getByTestId("tool-connect-m-ada-bb")).toHaveText("axor-wrap tools connect bb");
   await expect(page.getByTestId("tool-m-ada-bb").getByRole("button", { name: "copy" })).toBeVisible();
-  await expect(page.getByTestId("tools-missing-m-ada")).toHaveText("Not found here: Gnomish, Legion");
+  await expect(page.getByTestId("tools-missing-m-ada")).toHaveText("Not found here: T3 Code, Gnomish, Legion");
   // the plane starts nothing there: it asks the computer for a check
   await page.getByTestId("tool-check-m-ada-orca").click();
   await expect(page.getByTestId("tool-check-m-ada-orca")).toHaveText("Checking…");
@@ -161,6 +161,43 @@ test("Factory: work from Orca is on the board with its source and level; its go 
     expect.objectContaining({ item: B, act: "stop" })]);
 });
 
+test("Factory: work from T3 Code says so on the board and in the item", async ({ page, request }) => {
+  const slug = uniqueNode("t3w").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
+  const repo = `acme/${slug}`, board = `acme-${slug}`;
+  const item = `w-t${slug.replace(/[^a-z0-9]/g, "").slice(-12)}`;
+  await coding(page);
+  await machines(page, repo, true);
+  expect((await request.post(`${BACKEND}/v1/factory/${board}/report`, { data: boardOf(repo, [
+    { ...base, source: "work", item, from: "t3code", level: "per_call", outside: true, stage: "working", way: "single",
+      at: now() - 60, branch: `axor/work/${item}`, deliver: "branch" }]) })).status()).toBe(200);
+  await goHash(page, "factory");
+  await expect(page.getByTestId(`factory-source-${item}`)).toHaveText("from T3 Code");
+  await expect(page.getByTestId(`factory-level-${item}`)).toHaveText("every call checked");
+  await page.getByTestId(`factory-issue-${item}`).click();
+  await expect(page.getByTestId("factory-issue-source")).toHaveText("from T3 Code");
+});
+
+test("Factory settings: work from T3 Code is taken once it is ticked, and signed", async ({ page, request }) => {
+  const slug = uniqueNode("t3s").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
+  const repo = `acme/${slug}`;
+  await coding(page);
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop", repo_label: "",
+    agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
+    repos: [{ path: "/home/ada/shop", label: repo, skills: [] }] }] } }));
+  await page.route("**/v1/factory", (r) => r.fulfill({ json: { boards: [] } }));
+  await goHash(page, "factory");
+  await page.getByTestId("swarm-build-pick").selectOption("/home/ada/shop");
+  const outside = page.getByTestId("factory-sec-outside");
+  await outside.locator("summary").click();
+  await expect(outside).toContainText("Orca, bb, T3 Code or Gnomish hand work to this factory.");
+  await page.getByTestId("factory-from-t3code").check();
+  await expect(outside.locator("summary")).toContainText("T3 Code; in its box");
+  await page.getByTestId("factory-on").click();
+  await expect(page.getByTestId("factory-sent")).toContainText(`axor-wrap keys sign factory-acme-${slug}`);
+  const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-${slug}`)).json()).requests.slice(-1);
+  expect(asked.settings.outside.from).toEqual(["t3code"]);
+});
+
 test("Factory: work from your tools waits for its computer's owner; nobody else gets the go", async ({ page, request }) => {
   const slug = uniqueNode("theirs").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
   const repo = `acme/${slug}`, board = `acme-${slug}`;
@@ -248,12 +285,14 @@ test("Factory settings: a repository that hands nothing to or from your tools si
   expect(asked.settings).not.toHaveProperty("engines");
 });
 
-test("Sessions: a session Orca started reads via Orca", async ({ page }) => {
-  const node = "claude-code-KOMPUTER-0rca1234";
+for (const [launcher, agent, words, tag] of [["orca", "claude-code", "Claude Code via Orca", "0rca1234"],
+  ["t3code", "codex", "Codex via T3 Code", "7e3c0de1"]] as const) {
+test(`Sessions: a session ${words.split(" via ")[1]} started reads ${words}`, async ({ page }) => {
+  const node = `${agent}-KOMPUTER-${tag}`;
   await page.addInitScript(() => window.localStorage.setItem("axor-app", JSON.stringify({
     state: { connection: { mode: "adapter", tools: [], testBench: false }, journey: "both" }, version: 0 })));
   await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [{ node_id: node, desired: null, facts: [], reputation: null, probe: null,
-    profile: { kind: "coding", agent: "claude-code", developer: "ada@acme.io", title: "add a dark mode", launcher: "orca" },
+    profile: { kind: "coding", agent, developer: "ada@acme.io", title: "add a dark mode", launcher },
     reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: ago(2000) } }] }));
   await page.route("**/v1/plane/fleet", (r) => r.fulfill({ json: {
     nodes: [{ node_id: node, active_run: null, current_tool: null, last_ts: null, runs: 0, calls: 0, tainted: 0, denied: 0, lies: 0 }],
@@ -267,5 +306,6 @@ test("Sessions: a session Orca started reads via Orca", async ({ page }) => {
   await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
   await goHash(page, "sessions/team");
   await expect(page.getByTestId(`agent-name-${node}`)).toHaveText("add a dark mode");
-  await expect(page.getByTestId(`agent-where-${node}`)).toHaveText("Claude Code via Orca · KOMPUTER");
+  await expect(page.getByTestId(`agent-where-${node}`)).toHaveText(`${words} · KOMPUTER`);
 });
+}

@@ -289,3 +289,30 @@ async def test_while_it_runs_its_steps_are_the_notes_axor_wrap_sends(
     orca = next(t for t in m["tools"] if t["name"] == "orca")["last_change"]
     assert orca["why"] == "Orca shows another fingerprint: A then B" and "current" not in orca
     assert [s["what"] for s in orca["steps"]] == ["plugin axor installed", "hooks.json kept"]
+
+
+async def test_t3_code_is_added_for_the_agents_named_and_removed_alike(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    c = client
+    me, key = await _developer(c, priv, "ada")
+    t3 = {**ORCA, "name": "t3code", "version": "0.1.17", "level": "none", "connected": []}
+    await _beat(c, key, tools=[t3], jobs=KINDS, agents=["claude-code", "codex"])
+    for spec in ({"tool": "t3code", "image": "x"}, {"tool": "t3code", "approve": FP},
+                 {"tool": "t3code", "write": True}, {"tool": "t3code", "read_words": True},
+                 {"tool": "t3code", "runtimes": ["qwen-code"]}, {"tool": "T3code"}):
+        assert (await _queue(c, me, "tool_connect", spec)).status_code == 400, spec
+    r = await _queue(c, me, "tool_connect",
+                     {"tool": "t3code", "runtimes": ["codex", "claude-code"]})
+    assert r.status_code == 201
+    assert r.json()["spec"] == {"tool": "t3code", "runtimes": ["claude-code", "codex"]}
+    url = await _run(c, key, r.json()["job_id"])
+    steps = [{"what": "T3 Code: axor is one of its providers (a local ACP command)", "done": True},
+             {"what": "t3code · claude-code: passed", "done": True}]
+    done = await c.post(f"{url}/complete", headers=key,
+                        json={"state": "done", "result": {"level": "per_call", "steps": steps}})
+    assert done.status_code == 200, done.text
+    [m] = (await c.get("/v1/tools", headers=me)).json()["machines"]
+    change = m["tools"][0]["last_change"]
+    assert (change["kind"], change["level"], change["steps"]) == ("tool_connect", "per_call", steps)
+    r = await _queue(c, me, "tool_disconnect", {"tool": "t3code"})
+    assert r.status_code == 201 and r.json()["spec"] == {"tool": "t3code"}
