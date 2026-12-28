@@ -427,12 +427,18 @@ each worktree outside the repository has its own sidecar and ledger.
   no plane, the team's policy from `AXOR_POLICY` (the signed policy document,
   base64, at most 64 KB), verified against `AXOR_ORG_ROOT`. Unsigned or
   unverifiable: every call is refused (fail closed).
+- On Windows a variable holds at most 32767 characters, less than a policy may
+  be. There the same base64 text may be in a file the boxes can read, named by
+  `AXOR_POLICY_FILE` (read only when `AXOR_POLICY` is not set; the same 64 KB
+  limit; a file that cannot be read refuses every call). Linux and macOS keep
+  `AXOR_POLICY` alone.
 - It writes what it decided to `/axor/journal.jsonl` in the container; the
   adapter copies it out after the round with Gnomish's `boxes` and shows it on
   the item. It is evidence, not trust.
 - With `--write`, sets `factory.sandbox.image`, adds `AXOR_POLICY` and
-  `AXOR_ORG_ROOT` to `factory.sandbox.env-passthrough`, and keeps a copy of the
-  file it changed; without, prints the lines.
+  `AXOR_ORG_ROOT` (on Windows also `AXOR_POLICY_FILE`) to
+  `factory.sandbox.env-passthrough`, and keeps a copy of the file it changed;
+  without, prints the lines.
 - Gnomish's own egress list stays the one that holds. axor adds nothing to it.
 
 ### 8.4 Legion
@@ -592,7 +598,10 @@ engine doing the whole issue in the program's slot, with a reviewer of axor's.
   words, and the settings' page shows them; 1 `failed`.
 - `answer`: `gnomish run --dir=<worktree> --resume=axor-<leaf> --decision="<text>"`.
 - `cancel`: SIGTERM to the group, SIGKILL after 10 seconds; `gnomish boxes rm`
-  for its containers.
+  for its containers. On Windows, which has no process groups and no SIGTERM
+  for a console process, the process is started in a process group of its own
+  and its tree (told by parent and start time) is ended at once, as
+  `taskkill /T /F` does.
 - `finish`: the worktree's head. Gnomish's own `deliver` stage, if the pipeline
   has one, is skipped with `--from-stage` set to the stage before it: axor
   delivers.
@@ -626,7 +635,8 @@ engine doing the whole issue in the program's slot, with a reviewer of axor's.
 Today's `--agent "<cmd>"` of `swarm host` and `program run`, given a name in the
 settings (`engines.<name>.command`), with the contract written down: run in the
 worktree with `AXOR_FOCUS`, `AXOR_TASK`, `AXOR_RESULT`; leave changes in the
-worktree; exit 0 for done. Level `result` unless `tools check` measures more
+worktree; exit 0 for done. The line is run by the shell, as `--agent` runs it:
+`/bin/sh -c` on Linux and macOS, `cmd.exe /d /s /c` on Windows. Level `result` unless `tools check` measures more
 for it.
 
 ## 12. The console
