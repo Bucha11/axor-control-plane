@@ -333,6 +333,8 @@ export interface NodeInfo {
     // what a device paired with its laptop did to it (the laptop's report, not a
     // signed command): held, and a calls limit counted the sidecar's way
     held?: NodeHeld;
+    // which of the person's own tools started it: Sessions says "via Orca"
+    launcher?: KnownTool;
   } | null;
 }
 
@@ -1124,7 +1126,56 @@ export interface Machine {
   quiet_ts?: string | null;
   /** when it came back after going quiet */
   back_ts?: string | null;
+  /** the person's own tools there, as its last heartbeat that said them gave; null: it never
+   *  said (yours, or a team runner you may use) */
+  tools?: OutsideTool[] | null;
 }
+/** What holds where an agent of a tool runs, the strongest first (docs/outside-tools-v0.1.md §7). */
+export type ToolLevel = "per_call" | "per_call_in_box" | "contained" | "result" | "none";
+/** A tool axor has an adapter for; a command engine has a name of its own. */
+export type KnownTool = "orca" | "bb" | "gnomish" | "legion";
+/** One of the person's own tools on a computer, as its heartbeat says it. */
+export interface OutsideTool {
+  name: KnownTool | string;
+  /** "command": an engine the factory settings name (engines.<name>.command) */
+  kind: "tool" | "command";
+  version: string;
+  /** that version is one the adapter was tested with */
+  tested: boolean;
+  level: ToolLevel;
+  /** when it was last checked (seconds); null: never */
+  checked_ts: number | null;
+  /** what of axor is connected to it */
+  connected: ("entry" | "guard" | "engine")[];
+  /** what the computer says of it ("BB_CLAUDE_CODE_EXECUTABLE points past the shim") */
+  note?: string;
+}
+/** A tool on the Tools page: what the repositories' factories there ask of it, and its last check. */
+export interface ToolRow extends OutsideTool {
+  /** the command that connects it, typed there; "" for a command engine */
+  connect: string;
+  /** the repositories there whose factory uses it, and the level each asks for */
+  wanted: { repo: string; path: string; level: ToolLevel }[];
+  /** it holds less than one of them asks */
+  low: boolean;
+  last_check: ToolCheck | null;
+}
+export interface ToolCheck {
+  job_id: string; state: MachineJob["state"]; ts: string;
+  /** what it measured; null until it is done */
+  level: ToolLevel | null;
+  why: string;
+}
+/** GET /v1/tools: each computer you may queue work on, and its tools. */
+export interface ToolsView {
+  machines: { machine_id: string; host: string; online: boolean; last_seen: string; team: boolean;
+              /** it runs "Check again" (tool_check jobs) */
+              checks: boolean; tools: ToolRow[] }[];
+  known: KnownTool[];
+  levels: ToolLevel[];
+}
+/** A tool_check job: one of the machine's tools checked again, through one agent. */
+export interface ToolCheckSpec { tool: string; runtime?: "claude-code" | "codex" }
 /** a team runner (Settings → runners): its key, and the machine that reports with it */
 export interface Runner {
   key_id: string; created_ts: string;
@@ -1170,10 +1221,58 @@ export interface FactorySettings {
   approve: "never" | "big" | "always"; base: string; draft: boolean; ci: boolean; comments: boolean;
   checkpoints: "ask" | "look" | "off"; at_once: number; rounds: number; tokens_issue: number; tokens_day: number;
   hours: { from: number; to: number; days: number[] } | null; notes: string;
+  /** who may hand work to it from their own tools; absent: nobody */
+  outside?: FactoryOutside;
+  /** the tools it may hand work to; absent: none */
+  engines?: FactoryEngines;
 }
-export type FactoryStage = "deciding" | "plan" | "working" | "asks" | "stuck" | "pr";
+/** Where work from outside is taken from, and how (docs/outside-tools-v0.1.md §4). */
+export type OutsideFrom = "orca" | "bb" | "gnomish" | "cli" | "mcp" | "acp";
+export type OutsideWay = FactoryWay | "engine";
+export type OutsideGo = "never" | "big" | "always";
+export interface FactoryOutside {
+  from: OutsideFrom[];
+  /** the ways they may ask for; auto is taken when every way it may choose is here */
+  ways: OutsideWay[];
+  /** when a person's go is needed before work begins */
+  go: Record<OutsideWay, OutsideGo>;
+  /** items from outside worked on at once, inside the factory's at_once */
+  at_once: number;
+  /** a ceiling per item; 0: the factory's tokens_issue */
+  tokens_item: number;
+  deliver: ("branch" | "pr")[];
+  /** work guarded less than this is refused before it starts */
+  level: Exclude<ToolLevel, "none">;
+}
+/** The tools a lead may hand a piece to, or that may do a whole issue (§11). */
+export interface FactoryEngines {
+  gnomish?: { on: boolean };
+  legion?: { on: boolean; harness: "pi" | "codex" | "claude-code"; model: string; inference: string; dataset: string };
+  /** a command engine: `engines.<name>.command`, run in the worktree */
+  [name: string]: { on: boolean; command?: string; harness?: string; model?: string; inference?: string; dataset?: string } | undefined;
+}
+/** waiting: work from outside that waits for a person's go */
+export type FactoryStage = "deciding" | "plan" | "working" | "asks" | "stuck" | "pr" | "waiting";
+/** Where an item of the board came from, and what it holds (work from your own tools). */
+export interface FactoryFromOutside {
+  /** "work": from your own tools, named by `item`; absent or "github": an issue */
+  source?: "github" | "work";
+  /** its id (w-…), in place of an issue number */
+  item?: string;
+  /** the tool that handed it over: orca, bb, gnomish, cli, mcp, acp */
+  from?: string;
+  /** what held where it ran */
+  level?: ToolLevel;
+  /** its text is outside text until a person gives the go */
+  outside?: boolean;
+  deliver?: "branch" | "pr" | "into";
+  branch?: string;
+  /** what it asks: a go, a question, to let a change through */
+  asks?: { id: string; kind: "go" | "question" | "allow"; text: string; by: string }[];
+}
 export interface FactoryEvent { at: number; what: string; why: string }
-export interface FactoryIssue {
+export interface FactoryIssue extends FactoryFromOutside {
+  /** 0 for work from your own tools: it is named by `item` */
   issue: number; title: string; way: FactoryMode; round: number; program: string; pr: string; tokens: number; at: number;
   /** how many times work came back to its agent */
   back: number; did?: FactoryDid; stage: FactoryStage; why: string; ci: "" | "running" | "red" | "green"; log: FactoryEvent[];
@@ -1187,8 +1286,16 @@ export interface FactoryNode {
   id: string; parent: string; kind: "root" | "parent" | "leaf" | "neighbour"; name: string; does: string; paths: string[];
   state: "running" | "checking" | "merged" | "refused" | "failed" | "stopped" | "empty" | "asks";
   agents: number; starts: number; tokens: number; used: number; at: number; ended: number; why: string;
+  /** an engine leaf: the tool doing its piece (gnomish, legion, a command) */
+  engine?: string;
+  /** what held where it ran */
+  level?: ToolLevel;
+  /** false: the engine reports no tokens; its minutes and starts are counted */
+  counted?: boolean;
+  /** "api": paid by an API key, not the subscription (Legion) */
+  paid?: "api" | "subscription";
 }
-export interface FactoryPast {
+export interface FactoryPast extends FactoryFromOutside {
   issue: number; title: string; way: FactoryMode; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
   result: "merged" | "closed" | "dropped"; did?: FactoryDid;
 }
@@ -1215,7 +1322,7 @@ export interface FactoryBoard {
   held: string; today: number; days: Record<string, number>; issues: FactoryIssue[]; past: FactoryPast[];
   /** what misled agents here (axor-sentinel's rule P5) */
   sources: { id: string; level: "WATCH" | "FLAGGED"; why: string }[];
-  paused: boolean; asked: { issue: number; act: string; node?: string }[]; ago: number; quiet: boolean;
+  paused: boolean; asked: { issue?: number; item?: string; act: string; node?: string }[]; ago: number; quiet: boolean;
 }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
 /** One provider Claude Code can run on (axor-wrap's axor_wrap.remote.providers): DeepSeek, Kimi, … */
@@ -1402,6 +1509,8 @@ export interface RemoteSession {
   finished?: string;
   /** the id of the dialog its pane shows now (a `prompt` frame), "" for none; sealed machines only */
   prompt?: string;
+  /** which of the person's own tools started it (orca, bb, gnomish), "" or absent: none */
+  launcher?: string;
 }
 
 /** One choice of a dialog: `key` is what the laptop types for it; `text`: it
@@ -1787,9 +1896,21 @@ export interface InboxService {
 }
 /** A repository of yours whose own files switch its agents' hooks off, Axor's too. */
 export interface InboxHooksOff { machine_id: string; host: string; path: string; name: string; files: string[] }
+/** One of your tools guarded less than a repository's factory on that computer asks:
+ *  "Orca on KOMPUTER is not guarded". Its work there is refused until it holds. */
+export interface InboxToolLow {
+  machine_id: string; host: string; tool: string; name: string; level: ToolLevel; wants: ToolLevel;
+  repos: string[];
+  /** the command that connects it, when nothing is; else "" */
+  connect: string;
+  /** the command that checks it again */
+  check: string;
+}
 export interface Inbox {
   /** absent on an older plane */
   hooks_off?: InboxHooksOff[];
+  /** absent on an older plane */
+  tools_low?: InboxToolLow[];
   /** absent on an older plane */
   service?: InboxService[];
   /** trees waiting for the caller; absent on an older plane */
@@ -1999,7 +2120,9 @@ export type SwarmAsk =
   | { kind: "factory"; on: true; repo: string; checkout: string; check: string; settings: FactorySettings }
   | { kind: "factory"; on: false; repo: string }
   /** An issue the factory waits with goes on: its plan is approved, or what stopped is tried again. */
-  | { kind: "go"; repo: string; issue: number };
+  | { kind: "go"; repo: string; issue: number }
+  /** Work from your own tools that waits for a person's go begins. */
+  | { kind: "go"; repo: string; item: string };
 
 /** A question to a part's author after its work, and the answer its owner expects. */
 export interface ProgramAsk { q: string; a: string }

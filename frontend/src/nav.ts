@@ -34,6 +34,7 @@ export const SECTIONS: NavSection[] = [
       { key: "swarms", label: "Swarms", hint: "Several agents on one task, and who does what", for: CODING, own: true },
       { key: "factory", label: "Factory", hint: "GitHub issues in, checked pull requests out", for: CODING, own: true },
       { key: "pair", label: "Pair sessions", hint: "Two people on one agent", for: CODING, own: true },
+      { key: "tools", label: "Tools", hint: "Orca, bb, Gnomish and Legion on your computers", for: CODING, own: true },
     ] },
   { key: "fleet", label: "Fleet", Icon: Network, for: PRODUCTION,
     hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.",

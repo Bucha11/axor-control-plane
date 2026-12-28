@@ -3,6 +3,8 @@
 // every minute (axor-wrap's agents/factory, the plane's routers/factory_api);
 // pausing and stopping need no signature, for they never go past what was
 // signed; approving a plan and trying again do. #/factory, and #/factory/<board>/<issue> for one issue.
+// Work handed over from the person's own tools (Orca, bb, Gnomish) is on the board beside the
+// issues, with where it came from and what held where it ran; #/factory/<board>/<w-id> for one.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type FactoryBoard, type FactoryEvent, type FactoryIssue, type FactoryPast, type FactorySettings, type SwarmAsk } from "../api";
@@ -16,13 +18,20 @@ import { BackLink } from "./ProgramLive";
 import { NO_WORK, rememberCheck, type Work } from "./SwarmBuild";
 import { FACTORY } from "./SwarmLive";
 import { FactorySettingsForm, WAYS } from "./FactorySettings";
+import { fromWords, levelTone, levelWords } from "../toolWords";
 
 const swarmOf = (repo: string) => (FACTORY + repo.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, 56);
 const small = { padding: "6px 12px", minHeight: 36, fontSize: 14 };
 const STAGE: Record<FactoryIssue["stage"], [Tone, string]> = {
   deciding: ["blue", "being read"], working: ["blue", "working"], plan: ["amber", "plan to approve"], asks: ["amber", "asks you"],
-  stuck: ["red", "needs you"], pr: ["green", "PR open"] };
-const YOU = ["plan", "asks", "stuck"];
+  stuck: ["red", "needs you"], pr: ["green", "PR open"], waiting: ["amber", "waits for a go"] };
+const YOU = ["plan", "asks", "stuck", "waiting"];
+type Item = FactoryIssue | FactoryPast;
+/** How an item of the board is named: an issue by its number, work from your tools by its id. */
+const keyOf = (i: Item) => i.source === "work" && i.item ? i.item : i.issue;
+const outside = (i: Item) => i.source === "work" && !!i.item;
+/** "#12", or where it came from: "from Orca". */
+const named = (i: Item) => outside(i) ? fromWords(i.from) : `#${i.issue}`;
 /** Work that came back to its agent. */
 const BACK: Record<string, string> = { review: "The reviewer sent it back", returned: "The check sent it back", checks: "The last checks sent it back", ci: "CI on GitHub was red" };
 const EVENTS: Record<string, string> = { taken: "Taken", decided: "Decided", round: "Started", pr: "Pull request opened", asks: "Asked you", plan: "Showed its plan",
@@ -51,12 +60,12 @@ export function Factory({ board, issue }: { board?: string; issue?: string }) {
   };
   const checkoutOf = (b: FactoryBoard) => (machines.data?.machines ?? []).filter((m) => m.yours).flatMap((m) => m.repos ?? [])
     .find((r) => r.factory?.repo.toLowerCase() === b.repo.toLowerCase())?.path ?? "";
-  const one = board && issue ? boards.find((b) => b.id === board)?.issues.find((i) => i.issue === Number(issue)) : undefined;
+  const one = board && issue ? boards.find((b) => b.id === board)?.issues.find((i) => String(keyOf(i)) === issue) : undefined;
   if (board && issue) {
     const b = boards.find((x) => x.id === board);
     return <div style={{ maxWidth: 760, margin: "0 auto", fontFamily: SANS, color: C.text }}>
       <BackLink onClick={() => navigate("factory")}>Factory</BackLink>
-      {b && one ? <IssuePage b={b} i={one} /> : <p style={{ color: C.mut }}>{q.isLoading ? "Loading…" : "It is finished, or no longer worked on."}</p>}
+      {b && one ? <IssuePage b={b} i={one} signs={!!checkoutOf(b)} /> : <p style={{ color: C.mut }}>{q.isLoading ? "Loading…" : "It is finished, or no longer worked on."}</p>}
     </div>;
   }
   const all = boards.flatMap((b) => b.issues.map((i) => ({ b, i })));
@@ -100,7 +109,7 @@ export function Factory({ board, issue }: { board?: string; issue?: string }) {
           {groups.filter(([, , list]) => list.length).map(([key, title, list]) => (
             <section key={key} data-testid={`factory-${key}`}>
               <SectionHead style={{ marginTop: 18 }}>{title} · {list.length}</SectionHead>
-              <div style={{ display: "grid", gap: 8 }}>{list.map(({ b, i }) => <Card key={`${b.id}${i.issue}`} b={b} i={i} repo={boards.length > 1} />)}</div>
+              <div style={{ display: "grid", gap: 8 }}>{list.map(({ b, i }) => <Card key={`${b.id}${keyOf(i)}`} b={b} i={i} repo={boards.length > 1} />)}</div>
             </section>))}
         </div>
 
@@ -118,11 +127,11 @@ export function Factory({ board, issue }: { board?: string; issue?: string }) {
         <Compared past={past.map(({ p }) => p)} />
         <div className="rows-card" style={rowsCard}>
           {past.slice(0, 60).map(({ b, p }, n) => (
-            <div key={`${b.id}${p.issue}${p.ended}`} style={{ display: "flex", gap: 10, alignItems: "center", padding: "11px 16px", borderTop: n ? rowLine : "none" }}>
+            <div key={`${b.id}${keyOf(p)}${p.ended}`} style={{ display: "flex", gap: 10, alignItems: "center", padding: "11px 16px", borderTop: n ? rowLine : "none" }}>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: "block", fontSize: 14.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.title}</span>
                 <span style={{ display: "block", fontSize: 13, color: C.mut, marginTop: 2 }}>
-                  {p.pr ? <a href={p.pr} target="_blank" rel="noreferrer" style={{ color: C.steel }}>#{p.issue}</a> : `#${p.issue}`} · {way(p)} · {p.did?.worked ? `${lasted(p.did.worked)} of work` : since(p.at, p.ended)} · {amount(p.tokens)} tokens{(p.did?.agents ?? 0) > 1 ? ` · ${p.did!.agents} agents` : ""}{p.back ? ` · came back ${p.back}×` : ""}{p.did?.fixes ? ` · mended ${p.did.fixes}× after its PR` : ""}{p.did?.theirs ? " · others' commits too" : ""}</span></span>
+                  {p.pr ? <a href={p.pr} target="_blank" rel="noreferrer" style={{ color: C.steel }}>{named(p)}</a> : named(p)} · {way(p)} · {p.did?.worked ? `${lasted(p.did.worked)} of work` : since(p.at, p.ended)} · {amount(p.tokens)} tokens{(p.did?.agents ?? 0) > 1 ? ` · ${p.did!.agents} agents` : ""}{p.back ? ` · came back ${p.back}×` : ""}{p.did?.fixes ? ` · mended ${p.did.fixes}× after its PR` : ""}{p.did?.theirs ? " · others' commits too" : ""}</span></span>
               <Pill tone={p.result === "merged" ? "green" : "gray"}>{p.result}</Pill>
             </div>))}
         </div></details>}
@@ -159,22 +168,24 @@ function Number_({ n, words, tone }: { n: number | string; words: string; tone?:
     <div style={{ fontSize: 12.5, color: C.mut, lineHeight: 1.3 }}>{words}</div></div>;
 }
 
+const ASKS: Record<string, string> = { go: "Your go", question: "A question", allow: "Let a change through" };
 const line = (e: FactoryEvent) => e.why.split("\n").find((x) => x.trim()) ?? "";
 
 function Card({ b, i, repo }: { b: FactoryBoard; i: FactoryIssue; repo: boolean }) {
   const [tone, word] = STAGE[i.stage] ?? ["gray", i.stage];
   const back = [...i.log].reverse().find((e) => e.what in BACK), waits = YOU.includes(i.stage);
   return (
-    <button data-testid={`factory-issue-${i.issue}`} onClick={() => navigate(`factory/${b.id}/${i.issue}`)}
+    <button data-testid={`factory-issue-${keyOf(i)}`} onClick={() => navigate(`factory/${b.id}/${keyOf(i)}`)}
       style={{ ...rowsCard, display: "block", width: "100%", textAlign: "left", padding: "13px 16px", cursor: "pointer", fontFamily: SANS, color: C.text }}>
       <span style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
         <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, lineHeight: 1.35, overflowWrap: "anywhere" }}>{i.title}</span>
         <Pill tone={i.ci === "red" ? "red" : tone}>{i.stage === "pr" && i.ci ? `CI ${i.ci}` : word}</Pill></span>
-      <span style={{ display: "block", fontSize: 13, color: C.mut, marginTop: 5 }}>
-        {repo ? `${b.repo} ` : ""}#{i.issue} · {way(i)}{i.round > 1 ? ` · round ${i.round}` : ""} · {since(i.at)} · {amount(i.tokens)} tokens</span>
+      <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", fontSize: 13, color: C.mut, marginTop: 5 }}>
+        <span>{repo ? `${b.repo} ` : ""}<span data-testid={`factory-source-${keyOf(i)}`}>{named(i)}</span> · {way(i)}{i.round > 1 ? ` · round ${i.round}` : ""} · {since(i.at)} · {amount(i.tokens)} tokens</span>
+        {i.level && <Pill tone={levelTone(i.level)} testId={`factory-level-${keyOf(i)}`}>{levelWords(i.level)}</Pill>}</span>
       <Gates i={i} />
-      {waits ? <span style={{ display: "block", fontSize: 14, marginTop: 8, lineHeight: 1.45, overflowWrap: "anywhere" }}>{i.why.slice(0, 220)}</span>
-        : back && <span data-testid={`factory-back-${i.issue}`} style={{ display: "block", fontSize: 13.5, color: C.amber, marginTop: 8, lineHeight: 1.45, overflowWrap: "anywhere" }}>
+      {waits ? <span style={{ display: "block", fontSize: 14, marginTop: 8, lineHeight: 1.45, overflowWrap: "anywhere" }}>{(i.why || i.asks?.[0]?.text || "").slice(0, 220)}</span>
+        : back && <span data-testid={`factory-back-${keyOf(i)}`} style={{ display: "block", fontSize: 13.5, color: C.amber, marginTop: 8, lineHeight: 1.45, overflowWrap: "anywhere" }}>
           {i.back > 1 ? `Came back ${i.back} times. ` : ""}{BACK[back.what]}: <span style={{ color: C.text }}>{line(back).slice(0, 160)}</span></span>}
     </button>
   );
@@ -200,38 +211,51 @@ function useAsk(b: FactoryBoard) {
   const qc = useQueryClient();
   const [error, setError] = useState("");
   const run = (p: Promise<unknown>) => { setError(""); p.then(() => qc.invalidateQueries({ queryKey: ["factory"] }), (e: Error) => setError(errorWords(e.message))); };
-  return { error, pause: (on: boolean) => run(api.factoryPause(b.id, on)), stop: (n: number) => run(api.factoryAsk(b.id, n, "stop")),
-    prune: (n: number, node: string) => run(api.factoryAsk(b.id, n, "prune", node)) };
+  return { error, pause: (on: boolean) => run(api.factoryPause(b.id, on)), stop: (n: number | string) => run(api.factoryAsk(b.id, n, "stop")),
+    prune: (n: number | string, node: string) => run(api.factoryAsk(b.id, n, "prune", node)) };
 }
 
-function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
+/** `signs`: the board's repository is on one of your computers, whose Keys signs a go. */
+function IssuePage({ b, i, signs }: { b: FactoryBoard; i: FactoryIssue; signs: boolean }) {
   const { stop, prune, error } = useAsk(b);
   const [go, setGo] = useState<{ id: string; stage: string; signed?: boolean } | null>(null);
   const [refused, setRefused] = useState("");
-  const waits = i.stage === "stuck" || i.stage === "plan", going = go?.stage === i.stage ? go : null;
+  const key = keyOf(i), work = outside(i);
+  // work from your tools begins on a person's go; an issue goes on after its plan or a stop
+  const goes = work ? i.stage === "waiting" || !!i.asks?.some((a) => a.kind === "go") : i.stage === "stuck" || i.stage === "plan";
+  const waits = goes && (!work || signs), going = go?.stage === i.stage ? go : null;
   const askGo = () => { setRefused("");
-    api.swarmAsk(swarmOf(b.repo), { kind: "go", repo: b.repo, issue: i.issue })
+    api.swarmAsk(swarmOf(b.repo), work ? { kind: "go", repo: b.repo, item: i.item! } : { kind: "go", repo: b.repo, issue: i.issue })
       .then((r) => setGo({ id: r.id, stage: i.stage }), (e: Error) => setRefused(errorWords(e.message))); };
   const [tone, word] = STAGE[i.stage] ?? ["gray", i.stage];
-  const asked = b.asked.find((x) => x.issue === i.issue && x.act !== "prune")?.act, github = `https://github.com/${b.repo}/issues/${i.issue}`;
+  const asked = b.asked.find((x) => (x.item ?? x.issue) === key && x.act !== "prune")?.act, github = `https://github.com/${b.repo}/issues/${i.issue}`;
   const link = btnSecondary({ ...small, textDecoration: "none" });
   return (
     <div data-testid="factory-issue">
       <h1 style={{ margin: "0 0 10px", fontSize: 24, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", overflowWrap: "anywhere" }}>{i.title}</h1>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><Pill tone={tone} testId="factory-stage">{word}</Pill>
-        <span style={{ fontSize: 14, color: C.mut }}>{b.repo} #{i.issue} · {way(i)}{i.agents ? `, ${i.agents} ${i.tree ? "agents" : "pieces"} in work` : ""} · round {i.round} · {since(i.at)} · {amount(i.tokens)} tokens</span></div>
+        {i.level && <Pill tone={levelTone(i.level)} testId="factory-issue-level">{levelWords(i.level)}</Pill>}
+        <span style={{ fontSize: 14, color: C.mut }}>{b.repo} <span data-testid="factory-issue-source">{named(i)}</span> · {way(i)}{i.agents ? `, ${i.agents} ${i.tree ? "agents" : "pieces"} in work` : ""} · round {i.round} · {since(i.at)} · {amount(i.tokens)} tokens</span></div>
       {i.why && <div style={{ ...rowsCard, padding: 16, marginTop: 14, fontSize: 15, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{i.why}</div>}
+      {work && !!i.asks?.length && <div data-testid="factory-asks" className="rows-card" style={{ ...rowsCard, marginTop: 14 }}>
+        {i.asks.map((a, n) => <div key={a.id} style={{ borderTop: n ? rowLine : "none", padding: "11px 16px", fontSize: 14, lineHeight: 1.45, overflowWrap: "anywhere" }}>
+          <b>{ASKS[a.kind]}</b>{a.text && <span style={{ color: C.mut }}> {a.text.slice(0, 400)}</span>}</div>)}</div>}
+      {work && i.outside && i.stage === "waiting" && <p style={{ fontSize: 13, color: C.mut, margin: "8px 0 0" }}>An agent wrote this. It becomes your words with your go.</p>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
         {i.pr && <a href={i.pr} target="_blank" rel="noreferrer" style={btnPrimary({ ...small, textDecoration: "none" })}>Open the pull request</a>}
-        <a href={github} target="_blank" rel="noreferrer" style={YOU.includes(i.stage) ? btnPrimary({ ...small, textDecoration: "none" }) : link}>{YOU.includes(i.stage) ? "Answer on the issue" : "The issue"}</a>
-        {waits && !going && <button data-testid="factory-again" style={btnSecondary(small)} onClick={askGo}>{i.stage === "plan" ? "Go" : "Try again"}</button>}
-        {(i.stage === "working" || i.stage === "deciding") && <button data-testid="factory-stop" style={btnSecondary(small)} disabled={!!asked} onClick={() => stop(i.issue)}>Stop</button>}
+        {!work && <a href={github} target="_blank" rel="noreferrer" style={YOU.includes(i.stage) ? btnPrimary({ ...small, textDecoration: "none" }) : link}>{YOU.includes(i.stage) ? "Answer on the issue" : "The issue"}</a>}
+        {waits && !going && (work
+          ? <button data-testid="factory-go-ask" style={btnPrimary(small)} onClick={askGo}>Give the go</button>
+          : <button data-testid="factory-again" style={btnSecondary(small)} onClick={askGo}>{i.stage === "plan" ? "Go" : "Try again"}</button>)}
+        {(i.stage === "working" || i.stage === "deciding" || (work && i.stage === "waiting")) && <button data-testid="factory-stop" style={btnSecondary(small)} disabled={!!asked} onClick={() => stop(key)}>Stop</button>}
         {i.round > 0 && <button style={btnSecondary(small)} onClick={() => navigate(`govern/program/${encodeURIComponent(i.program)}`)}>Its agents</button>}
       </div>
       {asked && <p style={{ fontSize: 14, color: C.mut }}>Asked. Your computer hears it within a minute.</p>}
+      {work && goes && !signs && <p data-testid="factory-go-theirs" style={{ fontSize: 14, color: C.mut }}>Waits for a go from the owner of its computer.</p>}
+      {work && i.branch && <p style={{ fontSize: 14, color: C.mut }}>To the branch <code style={{ fontFamily: MONO }}>{i.branch}</code></p>}
       {waits && going && <div data-testid="factory-go" style={{ ...rowsCard, padding: 16, marginTop: 14 }}>
         {going.signed ? <p style={{ margin: 0, fontSize: 15 }}>Signed. {b.held ? `It goes on when it may work again: ${b.held}.` : "It goes on within a minute."}</p>
-          : <><p style={{ margin: "0 0 10px", fontSize: 15 }}>{i.stage === "plan" ? "One signature approves this plan:" : "One signature, and it goes on:"}</p>
+          : <><p style={{ margin: "0 0 10px", fontSize: 15 }}>{work ? "One signature, and it begins:" : i.stage === "plan" ? "One signature approves this plan:" : "One signature, and it goes on:"}</p>
             <SignOnLaptop key={going.id} swarm={swarmOf(b.repo)} request={going.id} onDone={(signed) => setGo(signed ? { ...going, signed } : null)} /></>}
       </div>}
       {(error || refused) && <p style={{ fontSize: 14, color: C.red }}>{error || refused}</p>}
@@ -242,8 +266,8 @@ function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
               <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}><b>{i.gates.length > 1 ? `${x.part}: ` : ""}{x.gate}</b> <span style={{ color: C.mut, fontSize: 13 }}>{x.saw.slice(0, 200)}</span></span>
               <Pill tone={(VERDICT[x.verdict] ?? ["gray"])[0]}>{(VERDICT[x.verdict] ?? ["", x.verdict])[1]}</Pill></div>))}
         </div></>}
-      {!!i.tree?.length && <><SectionHead style={{ marginTop: 22 }}>Who works on it</SectionHead><LeadTree nodes={i.tree} live={i.stage === "working"} onStop={(node) => prune(i.issue, node)}
-        ends={(node) => b.asked.some((x) => x.issue === i.issue && (x.act === "stop" || x.node === node))} /></>}
+      {!!i.tree?.length && <><SectionHead style={{ marginTop: 22 }}>Who works on it</SectionHead><LeadTree nodes={i.tree} live={i.stage === "working"} onStop={(node) => prune(key, node)}
+        ends={(node) => b.asked.some((x) => (x.item ?? x.issue) === key && (x.act === "stop" || x.node === node))} /></>}
       <SectionHead style={{ marginTop: 22 }}>What happened</SectionHead>
       <ol data-testid="factory-log" style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {[...i.log].reverse().map((e, n) => (

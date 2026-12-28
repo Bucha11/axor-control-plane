@@ -621,10 +621,19 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
     if body["kind"] == "factory":
         item = _factory(body)
     elif body["kind"] == "go":               # an issue the factory waits with goes on
-        n = body.get("issue")
-        if not isinstance(n, int) or isinstance(n, bool) or n < 1:
-            raise ValueError("a go names the issue by its number")
-        item = {"kind": "go", "repo": _repo(body), "issue": n}
+        n, work = body.get("issue"), body.get("item")
+        if work is not None:
+            # work from the person's own tools (docs/outside-tools-v0.1.md §4):
+            # a go is a person's, signed as an issue's is
+            if not isinstance(work, str) or not re.fullmatch(r"w-[a-z0-9]{4,32}", work) \
+                    or n is not None:
+                raise ValueError("a go names the issue by its number, or the work from your "
+                                 "tools by its id (w-…)")
+            item = {"kind": "go", "repo": _repo(body), "item": work}
+        else:
+            if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+                raise ValueError("a go names the issue by its number")
+            item = {"kind": "go", "repo": _repo(body), "issue": n}
         for r in doc.get("requests") or []:  # pressed again, or on another device
             if r["status"] == "pending" and all(r.get(k) == v for k, v in item.items()):
                 return r["id"]

@@ -5,6 +5,15 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Your own tools, on a tab of their own.** Sessions → Tools shows, for each of your computers, Orca, bb, Gnomish, Legion and named command engines: the version and whether it was tested, how much of Axor holds there (every call checked, in its box, only the result checked, not guarded), when that was last checked, and what is connected. A tool not connected shows the one command that connects it, with a copy button. "Check again" asks that computer to check it. A tool guarded less than a repository's factory there asks is in the Inbox: "Orca on KOMPUTER is not guarded". Computers say this from the next axor-wrap.
+- **Work from Orca, bb and Gnomish is on the factory's board.** It says where it came from ("from Orca") and what held where it ran. One that waits for a go has the button for the owner of its computer, and the go is signed there, as a plan's is. A lead's piece done by Gnomish, Legion or a command shows the engine and its level, and "tokens not counted" or "paid by API key" where that is so.
+- **The factory's settings have "From your tools" and "Engines".** Which tools may hand work over, the ways they may ask for, when a go is needed, how many at once, a token ceiling, how their work comes back, and the least guard it may run under; Gnomish, Legion (with what it sends to your Hugging Face dataset, said first) and named commands. Signed with the rest; a repository that uses neither signs neither.
+- **A session started by Orca or bb reads "via Orca".**
+
 ## 0.7.149 — 2026-12-28
 
 ### Added

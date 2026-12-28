@@ -72,6 +72,12 @@ job keeps who queued it (`created_by`). It runs one job at a time (a second
 claim while one runs is refused), and its job's agents get a key of their own
 (`job_key`, runners_api.mint_job_key) instead of the runner's.
 
+A heartbeat may list the person's own tools there (`tools`, docs/outside-tools-v0.1.md
+§12.1): Orca, bb, Gnomish, Legion and named command engines, each with its
+version, whether that version was tested, the level of the guard there (§7),
+when it was last checked and what of axor is connected to it. The last list said
+is kept (routers/tools_api reads it); "Check again" is a `tool_check` job.
+
 Who sees which job (`GET /v1/machine-jobs`): a person their own machines' and,
 where they may use the runners, the runners'; a key only its own machine's;
 the operator every one.
@@ -101,7 +107,7 @@ MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
 KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share",
-         "recipe_draft", "program_plan")
+         "recipe_draft", "program_plan", "tool_check")
 # what a machine may offer beyond jobs: remote sessions; trees with recipes
 # (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1);
 # a tree's attempts each in a git worktree of its own (tree_worktrees)
@@ -114,7 +120,8 @@ _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
               "skill_check": "skill checks", "skill_try": "skill tries",
               "skill_share": "skill sharing", "recipe_draft": "recipes from words",
-              "program_plan": "checkpoints for a swarm's work"}
+              "program_plan": "checkpoints for a swarm's work",
+              "tool_check": "checks of your tools"}
 # a heartbeat's repositories: absolute paths, no "..", skills by folder name
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
@@ -146,6 +153,78 @@ OUTS = ("text", "plan", "findings")
 _FOLDER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._ -]{0,62}[A-Za-z0-9_-])?$")
 _DEVICES = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
             *(f"lpt{i}" for i in range(1, 10))}
+
+
+# the person's own tools (docs/outside-tools-v0.1.md §7, §12.1): those axor
+# has an adapter for, and the command engines a repository's factory settings
+# name (engines.<name>.command) — a plain lowercase name, not one of the tools
+TOOLS = ("orca", "bb", "gnomish", "legion")
+_ENGINE_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+# what holds where an agent of the tool runs, the strongest first (§7)
+LEVELS = ("per_call", "per_call_in_box", "contained", "result", "none")
+CONNECTED = ("entry", "guard", "engine")
+MAX_TOOLS = 20
+_VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$")
+MAX_TOOL_NOTE = 300
+# the agent a check runs through (axor-wrap tools check --runtime)
+CHECK_RUNTIMES = ("claude-code", "codex")
+
+
+def level_rank(level: str) -> int:
+    """How much holds: none 0 … per_call 4."""
+    return len(LEVELS) - 1 - LEVELS.index(level) if level in LEVELS else 0
+
+
+def tool_name(name: Any) -> str | None:  # noqa: ANN401 - heartbeat JSON
+    """A tool's name as a heartbeat or a job may give it, or None."""
+    if not isinstance(name, str):
+        return None
+    return name if name in TOOLS or _ENGINE_NAME.match(name) else None
+
+
+def _tools(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbeat JSON
+    """A heartbeat's tools, as far as each holds: a known name or a command
+    engine's, a level of §7, the parts connected. One that does not hold is
+    dropped, as a repository is. None when the heartbeat did not say."""
+    if not isinstance(value, list):
+        return None
+    out: list[dict[str, Any]] = []
+    for t in value[:MAX_TOOLS]:
+        if not isinstance(t, dict):
+            continue
+        name = tool_name(t.get("name"))
+        if name is None or name in {x["name"] for x in out} or t.get("level") not in LEVELS:
+            continue
+        version = t.get("version")
+        checked = t.get("checked_ts")
+        checked = float(checked) if isinstance(checked, int | float) and not isinstance(
+            checked, bool) and 0 < checked < 1e11 else None
+        connected = t.get("connected") if isinstance(t.get("connected"), list) else []
+        note = t.get("note") if isinstance(t.get("note"), str) else ""
+        out.append({"name": name, "kind": "tool" if name in TOOLS else "command",
+                    "version": version if isinstance(version, str) and _VERSION.match(version)
+                    else "",
+                    "tested": t.get("tested") is True, "level": t["level"],
+                    "checked_ts": checked,
+                    "connected": [c for c in CONNECTED if c in connected],
+                    **({"note": "".join(c for c in note if c.isprintable())[:MAX_TOOL_NOTE]}
+                       if note.strip() else {})})
+    return out
+
+
+def _tool_check_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
+    """One of the machine's tools checked again (axor-wrap tools check): a tool
+    its heartbeat named, and the agent the check runs through."""
+    spec = _keys(spec, {"tool", "runtime"}, "a tool check takes tool and runtime")
+    tool = spec.get("tool")
+    if tool not in {t["name"] for t in machine.get("tools") or []}:
+        raise HTTPException(400, "tool must be one of the tools that machine reported")
+    out: dict[str, Any] = {"tool": tool}
+    if spec.get("runtime") not in (None, ""):
+        if spec["runtime"] not in CHECK_RUNTIMES:
+            raise HTTPException(400, f"runtime must be one of {', '.join(CHECK_RUNTIMES)}")
+        out["runtime"] = spec["runtime"]
+    return out
 
 
 def new_folder_name(folder: Any) -> str:  # noqa: ANN401 - request JSON
@@ -647,6 +726,7 @@ async def heartbeat(body: dict, request: Request) -> dict:
     caps = body.get("capabilities")
     caps = [c for c in CAPABILITIES if c in caps] if isinstance(caps, list) else None
     accounts = _accounts(body.get("accounts"))
+    tools = _tools(body.get("tools"))
     # how many of its sessions are running: what "went quiet — 2 agents
     # stopped" counts (lifecycle.quiet_machines_once)
     running = body.get("sessions")
@@ -657,7 +737,7 @@ async def heartbeat(body: dict, request: Request) -> dict:
         machine_id, owner=owner, key_id=getattr(p, "key_id", "") or "",
         host=str(body.get("host") or "")[:120], repo_label=str(body.get("repo") or "")[:200],
         agents=agents, ts=_iso(now), jobs=jobs, repos=repos, platform=platform,
-        capabilities=caps, accounts=accounts, running=running)
+        capabilities=caps, accounts=accounts, running=running, tools=tools)
     if not kept:
         # another owner's heartbeat registered it between the check above and now
         raise HTTPException(409, "this machine id is registered to someone else")
@@ -807,6 +887,11 @@ async def complete(machine_id: str, job_id: str, body: dict, request: Request) -
             and (job or {}).get("kind") in ("skill_eval", "setup_health"):
         raise HTTPException(400, "a done skill eval or health check names the report it "
                                  "posted (eval_id)")
+    if state == "done" and (job or {}).get("kind") == "tool_check" and (
+            not isinstance(body.get("result"), dict)
+            or body["result"].get("level") not in LEVELS):
+        raise HTTPException(400, "a done tool check says the level it measured "
+                                 f"(result.level: one of {', '.join(LEVELS)})")
     # a skill job's answer is shown on the page as it came: kept with its progress
     progress = None
     if body.get("result") is not None:
@@ -869,6 +954,8 @@ async def list_machines(request: Request) -> dict:
                                              *await prov.as_accounts(store, m["machine_id"])]]
             if ok else [],
             "account_settings": m["account_settings"] if ok else {},
+            # the person's own tools there: theirs, as its repositories are
+            "tools": m["tools"] if ok else None,
             "providers": tables.get(m["machine_id"]) or [] if ok else [],
             "seal_key": seal_keys.get(m["machine_id"]) if ok else None,
             "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner,
@@ -965,6 +1052,8 @@ async def queue_job(body: dict, request: Request) -> dict:
         spec = _recipe_draft_spec(raw)
     elif kind == "program_plan":
         spec = _program_plan_spec(raw, machine)
+    elif kind == "tool_check":
+        spec = _tool_check_spec(raw, machine)
     else:
         spec = _skill_job_spec(kind, raw, machine)
     p = getattr(request.state, "principal", None)

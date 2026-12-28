@@ -18,6 +18,7 @@ import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { SwarmLive } from "./tabs/SwarmLive";
 import { ProgramLive, factoryIssue } from "./tabs/ProgramLive";
 import { Factory } from "./tabs/Factory";
+import { Tools } from "./tabs/Tools";
 import { Swarms } from "./tabs/Swarms";
 import { SwarmBuild } from "./tabs/SwarmBuild";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -160,7 +161,7 @@ const ALIAS: Record<string, string> = {
   fleet: "govern",
   governance: "policy",
 };
-const KNOWN = ["invite", "home", "inbox", "ask", "handoffs", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "sessions", "connect", "pricing", "settings"];
+const KNOWN = ["invite", "home", "inbox", "ask", "handoffs", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "sessions", "tools", "connect", "pricing", "settings"];
 
 function NavLink({ id, label, hint, active }: { id: string; label: string; hint: string; active: boolean }) {
   return (
@@ -395,6 +396,7 @@ export default function App() {
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
       {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
         session={route.segments[2] ? safeDecode(route.segments[2]) : undefined} query={route.query} />}
+      {key === "tools" && <Tools />}
       {key === "connect" && <Onboarding />}
       {key === "pricing" && <Pricing />}
       {key === "settings" && <Settings tab={route.query.tab} />}

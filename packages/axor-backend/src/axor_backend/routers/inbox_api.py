@@ -10,7 +10,9 @@ counted), the agent trees waiting for
 their owner — after the plan, or on a step's question — what went quiet or
 runs out (`service`: the caller's own machine, a production agent, MCP tools
 waiting for approval, the license), as it is now, the caller's repositories
-that switch their agents' hooks off (`hooks_off`, not counted) — and, for an owner or
+that switch their agents' hooks off (`hooks_off`, not counted), the caller's own
+tools guarded less than a repository's factory there asks (`tools_low`,
+"Orca on KOMPUTER is not guarded") — and, for an owner or
 admin, the operator keys nobody has vouched for yet. Sessions running on a laptop are not
 here: they are end-to-end encrypted, and the phone adds them itself.
 """
@@ -195,6 +197,20 @@ async def _hooks_off(request: Request) -> list[dict]:
             for r in m["repos"] or [] if r.get("hooks_off")][:MAX_ITEMS]
 
 
+async def _tools_low(request: Request) -> list[dict]:
+    """The caller's tools whose level is below what a repository's factory
+    settings on that computer ask (routers/tools_api): its work there is
+    refused until it is checked again or connected. Gone once it holds."""
+    from axor_backend.routers.machines_api import _owner
+    from axor_backend.routers.tools_api import low_tools
+
+    owner = await _owner(request)
+    since = (datetime.now(UTC) - QUIET_KEEP).isoformat()
+    return [t for m in await request.app.state.store.list_machines()
+            if m["owner"] == owner and m["last_seen"] > since
+            for t in low_tools(m)][:MAX_ITEMS]
+
+
 @router.get("/v1/inbox")
 async def inbox(request: Request) -> dict:
     store = request.app.state.store
@@ -282,6 +298,7 @@ async def inbox(request: Request) -> dict:
     # agent trees waiting for their owner's word (routers/machines_api)
     trees_out = await _trees(request)
     service_out = await _service(request, profiles, off_call)
+    tools_low = await _tools_low(request)
 
     # what waits, by the agent it is about: Agents marks those "needs you" and
     # counts them as `waiting` counts them — one definition, made here. An
@@ -310,6 +327,8 @@ async def inbox(request: Request) -> dict:
             # not counted, and not in `service`: a console from before it breaks
             # on a kind it does not know
             "hooks_off": await _hooks_off(request),
+            # ...as are the caller's tools guarded less than a factory asks
+            "tools_low": tools_low,
             "nodes": nodes,
             # what blocks someone until a person answers: an agent stopped on an
             # ask, a held message, a pair request, a key to vouch for, a
@@ -318,7 +337,7 @@ async def inbox(request: Request) -> dict:
             + len(handoffs_out) + len(trees_out),
             # what a person should see but nobody waits on: new incidents (the
             # work went on), rules to offer the team, what went quiet
-            "to_look": len(fresh) + len(suggested) + len(service_out),
+            "to_look": len(fresh) + len(suggested) + len(service_out) + len(tools_low),
             # both, as before (older consoles read it); the observe-mode lines
             # are not counted: nothing waits on them
             "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)
