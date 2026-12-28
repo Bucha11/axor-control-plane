@@ -142,7 +142,7 @@ export function NeighbourCard({ a, style }: { a: NeighbourAsk; style: React.CSSP
           : `One more yes is needed there: ${a.why}`}</p>
       {asked && <div style={{ display: "flex", gap: "8px 18px", flexWrap: "wrap", alignItems: "center", marginTop: 12, fontSize: 15 }}>
         <label>Agents at once <select aria-label="agents at once" style={{ ...input, width: "auto", marginLeft: 6 }} value={agents} onChange={(e) => setAgents(Number(e.target.value))}>
-          {[2, 3, 4, 6, 8, 12, 16, 20].map((n) => <option key={n}>{n}</option>)}</select></label>
+          {[2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64].map((n) => <option key={n}>{n}</option>)}</select></label>
         {has.length > 1 && RUNS.filter(([r]) => has.includes(r)).map(([r, title]) => (
           <label key={r} style={{ display: "flex", gap: 8, alignItems: "center", minHeight: 44 }}><input type="checkbox" checked={runtimes.includes(r)} style={{ width: 18, height: 18, accentColor: C.steel }}
             onChange={(e) => { const next = has.filter((x) => x === r ? e.target.checked : runtimes.includes(x)); if (next.length) setPicked(next); }} />{title}</label>))}

@@ -123,7 +123,7 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
       <Section testId="factory-sec-limits" title="Limits" now={`${s.at_once} issues at once, ${s.agents ? `up to ${s.agents}` : "as many as fit"} agents in a swarm, ${s.rounds} rounds${s.tokens_issue ? `, ${millions(s.tokens_issue)}M tokens an issue` : ""}${s.tokens_day ? `, ${millions(s.tokens_day)}M a day` : ""}`}>
         <div style={two}>
           <Count label="Issues at once" value={s.at_once} min={1} max={5} onChange={(at_once) => set({ at_once })} />
-          <Count label="Agents in a swarm (0: as many as fit the computer)" value={s.agents} min={0} max={20} onChange={(agents) => set({ agents })} />
+          <Count label="Agents in a swarm (0: as many as fit the computer)" value={s.agents} min={0} max={64} onChange={(agents) => set({ agents })} />
           <Count label="Rounds by itself" value={s.rounds} min={1} max={10} onChange={(rounds) => set({ rounds })} />
           <Field label="Tokens an issue, millions"><input {...RAW} inputMode="decimal" data-testid="factory-tokens-issue" style={input} value={caps.issue} placeholder="no ceiling"
             onChange={(e) => { setCaps({ ...caps, issue: e.target.value }); set({ tokens_issue: tokens(e.target.value) }); }} /></Field>

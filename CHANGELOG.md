@@ -15,6 +15,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Changed
 
+- **A colleague's computer, and the factory's swarm, may have up to 64 agents at once**, as a swarm of your own. It was 20.
 - **New swarm asks less.** What to build, the repository, the check, who works on it, on whose computers. There is no "How it is worked on" any more: one agent always leads.
 
 ### Removed
