@@ -496,3 +496,91 @@ test("New swarm: a colleague's computer is asked for, said yes to, ticked and re
   const [sent] = (await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json()).requests;
   expect(sent.spec.lanes).toMatchObject({ codex: { hosts: ["self", "bob"] }, parts: { hosts: ["self", "bob"] }, review: { hosts: ["self"] } });
 });
+
+test("Swarm settings: for every repository and for one; New swarm starts with them; a swarm at work has its own", async ({ page, request }) => {
+  const swarm = uniqueNode("kept").toLowerCase().replace(/[^a-z0-9._-]/g, "-"), repo = `acme/${swarm}`;
+  await seedNode(request, uniqueNode("swarm-agent"));
+  await setConnection(page, { mode: "adapter" });
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop", repo_label: "", agents: ["claude-code", "codex"],
+    last_seen: "", online: true, yours: true, jobs: [], repos: [{ path: "/home/ada/one", label: repo, skills: [],
+      neighbours: [{ name: "bob", operator: "bob", agents: 8, runs: [], online: true }, { name: "eve", operator: "eve", agents: 4, runs: [], online: true }] },
+      { path: "/home/ada/two", label: `${repo}-two`, skills: [] }] }] } }));
+  try {
+    await goHash(page, "swarms");
+    await page.getByTestId("swarm-settings-open").click();
+    await expect(page).toHaveURL(/#\/govern\/swarm\/settings$/);
+    await expect(page.getByTestId("section-tab-swarms")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("computer-add")).toHaveCount(0);           // no repository, no other computers
+    await page.getByTestId("swarm-build-on-codex").check();
+    await page.getByLabel("Codex: model").fill("big");
+    await page.getByTestId("swarm-build-most").fill("99");
+    await expect(page.getByTestId("swarm-settings-save")).toBeDisabled();
+    await page.getByTestId("swarm-build-most").fill("6");
+    await page.getByTestId("swarm-settings-save").click();
+    await expect(page.getByTestId("swarm-settings-said")).toContainText("Saved");
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/settings-wide.png`, fullPage: true });
+
+    // one repository starts from those, and then has its own: its check and its computers too
+    await page.getByTestId("swarm-settings-repo").selectOption(repo);
+    await expect(page.getByTestId("swarm-settings-whose")).toContainText("those for every repository");
+    await expect(page.getByLabel("Codex: model")).toHaveValue("big");
+    await page.getByTestId("swarm-settings-check").fill("make test");
+    await page.getByTestId("computer-eve").getByRole("checkbox").uncheck();
+    await page.getByTestId("swarm-build-tokens").fill("2M");
+    await page.getByTestId("swarm-settings-save").click();
+    await expect(page.getByTestId("swarm-settings-whose")).toContainText("settings of its own");
+    const { settings } = await (await request.get(`${BACKEND}/v1/swarm-settings`)).json();
+    expect(settings[repo]).toMatchObject({ check: "make test", spec: { agents: 6, run_tokens: 2_000_000, lanes: { codex: { hosts: ["self", "bob"] } } } });
+    expect(settings[""]).toMatchObject({ check: "", spec: { run_tokens: 3_000_000, lanes: { codex: { hosts: ["self"] } } } });
+    if (process.env.SHOT) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.screenshot({ path: `${process.env.SHOT}/settings-phone.png`, fullPage: true });
+      await goHash(page, "swarms");
+      await expect(page.getByTestId("swarm-new")).toBeVisible();
+      await page.screenshot({ path: `${process.env.SHOT}/swarms-phone-head.png` });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+
+    // New swarm starts with them: the other repository with those for every one
+    await page.reload();
+    await goHash(page, "govern/swarm/build");
+    await page.getByTestId("swarm-build-pick").selectOption({ label: `${repo}-two` });
+    await expect(page.getByLabel("Codex: model")).toHaveValue("big");
+    await expect(page.getByTestId("swarm-build-tokens")).toHaveValue("3M");
+    await page.getByTestId("swarm-build-pick").selectOption({ label: repo });
+    await expect(page.getByTestId("swarm-build-tokens")).toHaveValue("2M");
+    await expect(page.getByTestId("swarm-build-check")).toHaveValue("make test");
+    await expect(page.getByTestId("computer-bob").getByRole("checkbox")).toBeChecked();
+    await expect(page.getByTestId("computer-eve").getByRole("checkbox")).not.toBeChecked();
+    await expect(page.getByTestId("swarm-build-keep")).toHaveCount(0);
+    // changed for this one, and kept from here
+    await page.getByTestId("swarm-build-most").fill("4");
+    await page.getByTestId("swarm-build-keep").click();
+    await expect(page.getByTestId("swarm-build-kept")).toBeVisible();
+    await page.getByTestId("swarm-build-feature").fill("SSO login");
+    await page.getByTestId("swarm-build-more").locator("summary").first().click();
+    await page.getByTestId("swarm-build-name").fill(swarm);
+    await page.getByTestId("swarm-build-start").click();
+    await expect(page.getByTestId("swarm-build-sent")).toBeVisible();
+    const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json()).requests;
+    expect(asked).toMatchObject({ check: "make test", spec: { agents: 4, run_tokens: 2_000_000, lanes: { codex: { hosts: ["self", "bob"] } } } });
+
+    // the one at work: its settings are one press from its page
+    expect((await request.post(`${BACKEND}/v1/swarms/${swarm}/spec`, { data: env({ kind: "spec", swarm, seq: 1, ...asked.spec }) })).status()).toBe(204);
+    expect((await request.post(`${BACKEND}/v1/programs/${swarm}`, { data: program(swarm) })).status()).toBe(204);
+    expect((await request.post(`${BACKEND}/v1/programs/${swarm}/report`, { data: { seq: 1, composition: { agents: 4, live: 1, starts: 1, spawns_total: 24, used: 0, run_tokens: 2_000_000, lanes: [], decided: [] } } })).status()).toBe(204);
+    await goHash(page, `govern/program/${swarm}`);
+    await page.getByTestId("program-settings").click();
+    await expect(page).toHaveURL(new RegExp(`${swarm}/edit$`));
+    await expect(page.getByTestId("lanes-edit-codex")).toBeVisible();
+
+    // its own are taken away: those for every repository again
+    await goHash(page, "govern/swarm/settings");
+    await page.getByTestId("swarm-settings-repo").selectOption(repo);
+    await page.getByTestId("swarm-settings-drop").click();
+    await expect(page.getByTestId("swarm-settings-whose")).toContainText("those for every repository");
+    await expect(page.getByTestId("swarm-build-tokens")).toHaveValue("3M");
+  } finally {
+    for (const r of ["", repo]) await request.put(`${BACKEND}/v1/swarm-settings`, { data: { repo: r, spec: null } });      // the other specs start with the usual
+  }
+});

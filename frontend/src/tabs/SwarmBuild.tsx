@@ -7,21 +7,22 @@
 // here is authority: that computer shows it in its own words first. No factory
 // and no issue is needed.
 //
-// #/govern/swarm/build, or /build/<program> to start one again. The spec of a
-// running swarm is changed in SwarmEdit.
+// #/govern/swarm/build, or /build/<program> to start one again. It starts with
+// the person's settings (SwarmSettings). The spec of a running swarm is changed
+// in SwarmEdit.
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { lanes as L } from "@axor/client";
-import { api, type AgentTemplate } from "../api";
+import { api } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { rowLine, rowsCard } from "../components/Look";
-import { Computers } from "../components/Computers";
-import { Composed, LanesEditor, type Draft } from "../components/Lanes";
+import { Choices, choiceOf, useChoices } from "../components/Choices";
 import { SignOnLaptop } from "../components/SignOnLaptop";
 import { useBack } from "../backLink";
 import { BackLink } from "./ProgramLive";
+import { useSwarmSettings } from "./SwarmSettings";
 
 export const NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
@@ -65,28 +66,6 @@ export const NO_WORK: Work = { feature: "", repo: "", checkout: "", check: "", m
 
 // the CLIs a computer runs a swarm's agents on (axor-wrap RUNTIMES)
 export const RUNS: [string, string][] = [["claude-code", "Claude Code"], ["codex", "Codex"]];
-type Crew = Record<string, { on: boolean; model: string }>;
-
-const AGENTS = 8, EACH = 500_000;        // agents at once, and tokens for each of them, when nothing else is said
-
-/** The lanes that come of what is ticked. */
-function lanesOf(crew: Crew, lead: string, reviewer: string, agents: number, tokens: number, near: string[]): Draft {
-  const of = (r: string) => L.agent(r, crew[r].on ? crew[r].model : "");
-  return L.usual({ writers: RUNS.map(([r]) => r).filter((r) => crew[r].on).map(of), lead: of(lead), reviewer: of(reviewer || lead), agents, tokens, near });
-}
-
-/** The ticks a draft came of, or null when its lanes were changed by hand. */
-function ticksOf(d: Draft): { crew: Crew; lead: string; reviewer: string } | null {
-  const of = (t?: AgentTemplate) => t?.runtime ?? "", lead = of(d.templates[d.lead]);
-  const crew = Object.fromEntries(RUNS.map(([r]) => [r, { on: r in d.lanes, model: d.templates[d.lanes[r]?.template]?.model ?? "" }]));
-  if (!crew[lead]?.on) return null;
-  const reads = of(d.templates[d.lanes[d.review]?.template]), reviewer = reads === lead ? "" : reads;
-  if (reviewer && !crew[reviewer]) return null;
-  const near = Object.values(d.lanes)[0].hosts.filter((h) => h !== L.SELF);
-  const same = JSON.stringify(L.specOf(lanesOf(crew, lead, reviewer, d.agents, d.run_tokens, near))) === JSON.stringify(L.specOf({ ...d, rest: {} }));
-  return same ? { crew, lead, reviewer } : null;
-}
-
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** What the plane or the computer would refuse in a Start, or null. */
@@ -105,24 +84,14 @@ export function SwarmBuild({ from }: { from?: string }) {
   const [ownName, setName] = useState<string | null>(from ?? null);      // null: made from what it builds
   const [work, setWork] = useState<Work>(NO_WORK);
   const [hidden, setHidden] = useState("");             // checks its agents never see, a command a line
-  const [picked, setCrew] = useState<Crew | null>(null);                 // null: what the computer has
-  const [leads, setLeads] = useState("");
-  const [reviewer, setReviewer] = useState("");         // "": the one that leads
-  const [most, setMost] = useState("");                 // agents at once; "": the usual
-  const [spend, setSpend] = useState("");               // tokens in all; "": the usual for as many agents
-  const [own, setOwn] = useState<Draft | null>(null);   // lanes changed by hand; null: those that come of the ticks
-  const [near, setNear] = useState<string[] | null>(null);               // the other computers ticked; null: it has none
   const [sent, setSent] = useState<{ id: string; name: string } | null>(null);     // the name it was sent with
   const [error, setError] = useState("");
 
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines }).data?.machines ?? [];
   const mine = machines.filter((m) => m.yours);
   const here = mine.find((m) => m.machine_id === work.machine && m.repos?.some((r) => r.path === work.checkout));
-  const has = (r: string) => !here || here.agents.includes(r);
-  const first = RUNS.map(([r]) => r).find(has) ?? "claude-code";
-  const crew: Crew = picked ?? Object.fromEntries(RUNS.map(([r]) => [r, { on: r === first, model: "" }]));
-  const on = RUNS.map(([r]) => r).filter((r) => crew[r].on);
-  const lead = on.includes(leads) ? leads : on[0];
+  const settings = useSwarmSettings(), kept = settings.data ?? {}, own = kept[work.repo.trim().toLowerCase()];
+  const k = useChoices((own ?? kept[""])?.spec, !!own, here, work.repo), { lanes, setChoice, setNear } = k;
 
   useEffect(() => {
     if (!from) return;
@@ -135,31 +104,19 @@ export function SwarmBuild({ from }: { from?: string }) {
         check: at ? rememberedCheck(at.path) || at.factory?.check || "" : "" });
       const body = d?.spec?.doc.body;
       if (!L.isComposed(body)) return;
-      // a computer that was removed since is in no lane any more
-      const was = L.draftOf(body), named = [...new Set(Object.values(was.lanes).flatMap((l) => l.hosts))].filter((h) => h !== L.SELF);
-      const there = named.filter((h) => at?.neighbours?.some((n) => n.name === h)), now = L.hostsNow(was, named, there), ticks = ticksOf(now);
-      setNear(there);
-      if (!ticks) return setOwn(now);
-      setCrew(ticks.crew); setLeads(ticks.lead); setReviewer(ticks.reviewer);
-      setMost(String(now.agents)); setSpend(L.sayTokens(now.run_tokens));
+      const got = choiceOf(body, (at?.neighbours ?? []).map((n) => n.name));
+      setChoice(got.choice); setNear(got.near);
     }, (e: Error) => setError(errorWords(e.message)));
-  }, [from]);
+  }, [from, setChoice, setNear]);
 
   const taken = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false }).data?.swarms;
   // made only against the names that are taken: another swarm must not get this work
   const name = ownName ?? (taken ? nameFrom(work.feature, taken) : "");
-  const agents = most ? Number(most) : AGENTS, tokens = spend ? L.readTokens(spend) : EACH * (agents || AGENTS);
-  const lanes = own ?? (lead ? lanesOf(crew, lead, reviewer, agents, tokens, near ?? []) : null);
-  const lacks = lanes && [lanes.lead, ...Object.values(lanes.lanes).filter((l) => l.hosts.includes(L.SELF)).map((l) => l.template)]
-    .map((k) => lanes.templates[k]?.runtime ?? "").find((r) => !!r && !has(r));
   const problem = workProblem(work)
-    ?? (!lanes ? "tick who works on it" : L.lanesProblem(lanes))
-    ?? (lacks ? `${RUNS.find(([r]) => r === lacks)?.[1] ?? lacks} is not on ${here!.host}` : null)
+    ?? k.problem
     ?? (!name ? "give it a name, under More" : !NAME.test(name) ? "its name is lowercase letters, digits, . _ -" : null);
   // nothing is said before anything is written
   const said = ownName === null && JSON.stringify(work) === JSON.stringify(NO_WORK) ? null : problem;
-  // what is ticked is in the lanes: a computer that went is in none of them
-  const tick = (names: string[] | null) => { if (own) setOwn(L.hostsNow(own, near ?? [], names ?? [])); setNear(names); };
   const start = () => {
     if (problem || !lanes) return;
     setError("");
@@ -172,6 +129,14 @@ export function SwarmBuild({ from }: { from?: string }) {
       .then((r) => setSent({ id: r.id, name }), (e: Error) => setError(errorWords(e.message)));
   };
 
+  const isKept = !!lanes && !!own && own.check === work.check.trim() && L.sameSpec(L.specOf(lanes), own.spec);
+  const keep = () => {
+    setError("");
+    api.swarmSettingsPut(work.repo.trim(), L.specOf(lanes!), work.check.trim())
+      .then(() => settings.refetch(), (e: Error) => setError(errorWords(e.message)));
+  };
+
+  if (settings.isLoading) return <Page title="New swarm"><p style={{ color: C.mut }}>Loading…</p></Page>;
   if (sent) {
     return <Page title="New swarm"><Sent swarm={sent.name} id={sent.id} machine={here?.machine_id} program
       words="Your computer shows what it will run, in its own words. Say yes, and it signs and starts."
@@ -188,38 +153,16 @@ export function SwarmBuild({ from }: { from?: string }) {
             onChange={(e) => setWork({ ...work, feature: e.target.value })}
             placeholder="Say it as you would to a colleague: what changes, what must stay, what counts as done." />
         </Field>
-        <Where work={work} onChange={(next) => { if (next.checkout !== undefined) tick(null); setWork((w) => ({ ...w, ...next })); }} />
+        <Where work={work} onChange={(next) => {
+          if (next.checkout !== undefined) setNear(null);
+          const check = next.machine && next.repo && kept[next.repo.toLowerCase()]?.check;
+          setWork((w) => ({ ...w, ...next, ...(check ? { check } : {}) })); }} />
         <Check testId="swarm-build-check" work={work} onChange={(check) => setWork((w) => ({ ...w, check }))} />
 
-        {!own && <><Group title="Who works on it" note={on.length > 1 ? "The lead gives each piece to one of them. If it matters which, give each its files under Change the lanes." : undefined}>
-          {RUNS.map(([r, title], i) => (
-            <div key={r} data-testid={`swarm-build-runs-${r}`} style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 14px", borderTop: i ? rowLine : "none", opacity: has(r) || crew[r].on ? 1 : 0.55 }}>
-              <label style={{ display: "flex", gap: 12, alignItems: "center", flex: 1, minWidth: 0, minHeight: 44, cursor: "pointer", fontSize: 15 }}>
-                <input type="checkbox" data-testid={`swarm-build-on-${r}`} checked={crew[r].on} disabled={!has(r) && !crew[r].on}
-                  onChange={(e) => setCrew({ ...crew, [r]: { ...crew[r], on: e.target.checked } })} style={{ width: 18, height: 18, accentColor: C.steel }} />
-                <span>{title}{!has(r) && <span style={{ display: "block", fontSize: 13, color: C.mut }}>not on {here!.host}</span>}</span></label>
-              {crew[r].on && <input {...RAW} aria-label={`${title}: model`} style={{ ...input, flex: 1, minWidth: 0 }} value={crew[r].model} placeholder="its usual model"
-                onChange={(e) => setCrew({ ...crew, [r]: { ...crew[r], model: e.target.value.trim() } })} />}
-            </div>))}
-        </Group>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0 8px" }}>
-          {on.length > 1 && <Field label="Who leads"><select data-testid="swarm-build-lead" style={input} value={lead} onChange={(e) => setLeads(e.target.value)}>
-            {on.map((r) => <option key={r} value={r}>{RUNS.find(([x]) => x === r)![1]}</option>)}</select></Field>}
-          <Field label="Who reviews the whole"><select data-testid="swarm-build-reviewer" style={input} value={reviewer} onChange={(e) => setReviewer(e.target.value)}>
-            <option value="">{on.length > 1 ? "As the lead" : "The same"}</option>
-            {RUNS.map(([r, title]) => <option key={r} value={r} disabled={!has(r)}>{title}</option>)}</select></Field>
-          <Field label="Agents at once"><input {...RAW} data-testid="swarm-build-most" inputMode="numeric" style={input} value={most} placeholder={String(AGENTS)}
-            onChange={(e) => setMost(e.target.value.trim())} /></Field>
-          <Field label="Tokens in all"><input {...RAW} data-testid="swarm-build-tokens" style={input} value={spend} placeholder={L.sayTokens(EACH * (agents || AGENTS))}
-            onChange={(e) => setSpend(e.target.value)} /></Field>
-        </div></>}
-
-        <Computers key={`${work.machine} ${work.checkout}`} repo={work.repo} here={here} ticked={near} onTick={tick} />
-
-        {lanes && <Group plain title="Lanes" note={own ? undefined : "The lead puts each piece in a lane. The lane says who does it, where and how much it may take: the lead cannot change that."}>
-          {own ? <LanesEditor d={own} onChange={setOwn} near={near ?? []} /> : <Composed c={L.viewOf({ ...lanes, agents: agents || 0, run_tokens: tokens || 0 })} />}
-          <button type="button" data-testid="swarm-build-lanes" style={btnSecondary({ marginTop: 10 })} disabled={!own && !!L.lanesProblem(lanes)} onClick={() => setOwn(own ? null : lanes)}>
-            {own ? "Back to the usual lanes" : "Change the lanes"}</button></Group>}
+        <Choices k={k} at={`${work.machine} ${work.checkout}`} />
+        {k.changed && !k.problem && REPO.test(work.repo.trim()) && (isKept
+          ? <p data-testid="swarm-build-kept" role="status" style={{ fontSize: 14, color: C.mut, margin: "14px 0 0" }}>Kept: the next swarm of {work.repo.trim()} starts with this.</p>
+          : <button type="button" data-testid="swarm-build-keep" style={btnSecondary({ marginTop: 14 })} onClick={keep}>Keep this for {work.repo.trim()}</button>)}
 
         <details data-testid="swarm-build-more" style={{ marginTop: 22 }}>
           <summary style={{ cursor: "pointer", fontSize: 15, fontWeight: 600, padding: "8px 0" }}>More</summary>

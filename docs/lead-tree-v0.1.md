@@ -351,6 +351,13 @@ lead a part and `review` for the readers (a quarter of the places and 15% each);
 10% stay with the lead. The form shows them with their numbers, and "Change the
 lanes" opens every field.
 
+**Swarm settings** (`#/govern/swarm/settings`) hold the same choices for the
+swarms to come: for every repository, or for one, with its check and its
+computers. The plane keeps them per person (`/v1/swarm-settings`) and takes only
+lanes that core's parser would start. They are no authority: New swarm fills
+itself in with them, and the computer shows each start before it signs. A swarm
+at work is not changed by them; Settings on its page makes a new version.
+
 **An issue's and a program's page** show the tree (who started whom, in which
 lane, on which computer, its state and what it took) and the lanes: how many
 work of how many, tokens, computers, and what the lead asked for and did not

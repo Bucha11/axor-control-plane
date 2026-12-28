@@ -15,7 +15,7 @@ import type {
   PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
-  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, NeighbourAsk, SwarmView, FactoryBoard, ProgramRow, ProgramView, SwarmSpecBody, SwarmAsk, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
+  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, NeighbourAsk, SwarmView, FactoryBoard, ProgramRow, ProgramView, SwarmSpecBody, SwarmAsk, SwarmDefaults, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
   Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts,
@@ -226,6 +226,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/swarms/${encodeURIComponent(swarm)}/requests`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask),
       }).then((r) => j<{ id: string }>(r)),
+    /** What your new swarms start with, by repository in small letters ("": every one); `spec` null takes one's own away. */
+    swarmSettings: () => af("/v1/swarm-settings").then((r) => j<{ settings: Record<string, SwarmDefaults> }>(r)),
+    swarmSettingsPut: (repo: string, spec: SwarmDefaults["spec"] | null, check: string) =>
+      af("/v1/swarm-settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ repo, spec, check }) })
+        .then((r) => { if (!r.ok) return j<void>(r); }),
     /** Colleagues' computers for your swarms: what waits for a yes, and asking (each signs on their own computer). */
     neighbourAsks: () => af("/v1/neighbours").then((r) => j<{ asks: NeighbourAsk[] }>(r)),
     askNeighbour: (ask: { machine_id: string; asker_machine: string; repo: string }) =>

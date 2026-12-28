@@ -61,6 +61,8 @@ and not started by any host yet.
   work, its lanes and its computers (`lead-tree-v0.1.md` §4 and §10). Start signs
   the swarm and its program in one go. The spec of any other swarm is changed as
   JSON, and the plane reads it with core's parser.
+- **Swarm settings** (`#/govern/swarm/settings`): what New swarm starts with, for
+  every repository or for one (`lead-tree-v0.1.md` §10).
 - **Live swarm**: lanes, declared against live; each slot's attempt and what
   holds it; hosts and free places; the signer's refusals; gate results; tokens
   against their limits.

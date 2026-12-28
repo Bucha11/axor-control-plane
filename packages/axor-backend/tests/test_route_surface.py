@@ -44,6 +44,9 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/trees"): "read",
     # the hosted swarm controller (routers/swarms_api)
     ("GET", "/v1/swarms"): "read",
+    # what a person's next swarm starts with (routers/swarm_settings_api)
+    ("GET", "/v1/swarm-settings"): "read",
+    ("PUT", "/v1/swarm-settings"): "operate",
     ("GET", "/v1/swarms/{swarm}"): "read",
     ("POST", "/v1/swarms/{swarm}/spec"): "operate",
     ("POST", "/v1/swarms/{swarm}/commands"): "operate",

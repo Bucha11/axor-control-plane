@@ -2,7 +2,7 @@
 // sends core's parse takes (tests/test_swarms.py reads the same shapes).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agent, capOf, depthOf, draftOf, hostsNow, lanesProblem, readTokens, renamed, runs, sayTokens, specOf, usual, viewOf, without } from "../src/lanes.ts";
+import { agent, capOf, depthOf, draftOf, hostsNow, lanesProblem, readTokens, renamed, runs, sameSpec, sayTokens, specOf, usual, viewOf, without } from "../src/lanes.ts";
 
 const both = usual({ writers: [agent("claude-code"), agent("codex", "g")], lead: agent("claude-code", "big"), reviewer: agent("codex"), agents: 8, tokens: 4_000_000, near: ["bob"] });
 
@@ -53,4 +53,13 @@ test("a colleague's computer comes into the lanes that work, and leaves them all
   assert.deepEqual(hostsNow(more, ["bob", "eve"], []).lanes.parts.hosts, ["self"]);
   const [first] = viewOf(both).lanes;
   assert.deepEqual([first.name, first.runs, first.cap, first.tokens, viewOf(both).spawns_total], ["claude-code", "claude-code", 8, 1_200_000, 48]);
+});
+
+test("a spec read back with its keys in another order is the same", () => {
+  const turned = (v: unknown): unknown => Array.isArray(v) ? v.map(turned)
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, turned(x)])) : v;
+  const spec = specOf(both);
+  assert.notEqual(JSON.stringify(turned(spec)), JSON.stringify(spec));
+  assert.ok(sameSpec(turned(spec) as typeof spec, spec));
+  assert.ok(!sameSpec({ ...spec, agents: 7 }, spec));
 });

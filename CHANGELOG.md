@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.151 — 2026-12-28
+
+### Added
+
+- **Swarms have settings.** Swarms → Settings says what each new swarm starts with: which agents and models, who leads and reviews, how many at once, tokens, lanes. They are for every repository, or for one, which then has its check and its computers too. New swarm starts with them; what you change there can be kept for the repository with one press. They are yours, and the same on the phone and the computer.
+- **A swarm at work has Settings on its page**, beside Stop. Its lanes were three presses away, under "Its agents and controls".
+
 ## 0.7.150 — 2026-12-28
 
 ### Added
