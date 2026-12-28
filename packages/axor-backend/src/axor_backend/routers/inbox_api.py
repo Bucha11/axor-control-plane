@@ -298,6 +298,10 @@ async def inbox(request: Request) -> dict:
     # agent trees waiting for their owner's word (routers/machines_api)
     trees_out = await _trees(request)
     service_out = await _service(request, profiles, off_call)
+    # a colleague asks for the caller's computer, or answered (routers/neighbours_api)
+    from axor_backend.routers.neighbours_api import waiting_for
+
+    neighbours_out = (await waiting_for(request))[:MAX_ITEMS]
     tools_low = await _tools_low(request)
 
     # what waits, by the agent it is about: Agents marks those "needs you" and
@@ -324,6 +328,7 @@ async def inbox(request: Request) -> dict:
             "handoffs": handoffs_out,
             "trees": trees_out,
             "service": service_out,
+            "neighbours": neighbours_out,
             # not counted, and not in `service`: a console from before it breaks
             # on a kind it does not know
             "hooks_off": await _hooks_off(request),
@@ -334,11 +339,12 @@ async def inbox(request: Request) -> dict:
             # ask, a held message, a pair request, a key to vouch for, a
             # handoff with no fixer, a tree at its pause. The badge counts this.
             "waiting": len(asks_out) + len(held_out) + len(pair_out) + len(keys)
-            + len(handoffs_out) + len(trees_out),
+            + len(handoffs_out) + len(trees_out) + len(neighbours_out),
             # what a person should see but nobody waits on: new incidents (the
             # work went on), rules to offer the team, what went quiet
             "to_look": len(fresh) + len(suggested) + len(service_out) + len(tools_low),
             # both, as before (older consoles read it); the observe-mode lines
             # are not counted: nothing waits on them
             "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)
-            + len(suggested) + len(handoffs_out) + len(trees_out) + len(service_out)}
+            + len(suggested) + len(handoffs_out) + len(trees_out) + len(service_out)
+            + len(neighbours_out)}

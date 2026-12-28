@@ -1116,6 +1116,8 @@ export interface Machine {
   accounts?: MachineAccount[];
   /** what you set for them in Settings → machines (yours only) */
   account_settings?: MachineAccountSettings;
+  /** whose it is, a colleague's; "": not known */
+  who?: string;
   /** the providers its axor-wrap can start Claude Code on (its preset table) */
   providers?: ProviderPreset[];
   /** the public key a secret for it is sealed to (P-256, base64url); null: it reported none */
@@ -1247,14 +1249,28 @@ export interface MachineRepo { path: string; label: string; skills: string[];
   /** commands that can test it there, the best first (axor-wrap's agents/repo_checks) */
   checks?: { run: string; note: string }[];
   /** its labelled issues are led to pull requests there; where each is: the factory's board */
-  factory?: { repo: string; check: string; error: string; settings: Partial<FactorySettings> } }
+  factory?: { repo: string; check: string; error: string; settings: Partial<FactorySettings> };
+  /** the other computers its swarms may give pieces of this repository to; online null: asked directly, not known here */
+  neighbours?: { name: string; operator: string; agents: number; runs: string[]; online: boolean | null }[];
+  /** whose swarms this computer does pieces of it for */
+  pieces_for?: string[] }
+/** Adding a colleague's computer, or ending it: each step is a yes on one of the two (axor-wrap's neighbours). */
+export interface NeighbourAsk {
+  id: string; state: "asked" | "offered" | "answered" | "again" | "joined" | "ending";
+  /** from: you asked for theirs; to: yours is asked for */
+  side: "from" | "to"; who: string; repo: string; machine_id: string; host: string; asker_machine: string; asker_host: string;
+  name: string; why: string; at: number;
+}
 /** The way an issue is worked on; auto: an agent reads it and the code, and decides. */
 export type FactoryWay = "single" | "tree" | "swarm";
 export type FactoryMode = "auto" | FactoryWay;
 /** What the owner of a repository chooses of its factory (axor-wrap's agents/factory_settings). */
 export interface FactorySettings {
   label: string; who: string[]; mode: FactoryMode; ways: FactoryWay[]; agents: number;
-  agent: { runtime: string; model: string }; reviewer: { runtime: string; model: string }; planner: { model: string };
+  agent: { runtime: string; model: string };
+  /** more of them for the lead of a swarm to choose from, each with another runtime */
+  others?: { runtime: string; model: string }[];
+  reviewer: { runtime: string; model: string }; planner: { model: string };
   approve: "never" | "big" | "always"; base: string; draft: boolean; ci: boolean; comments: boolean;
   checkpoints: "ask" | "look" | "off"; at_once: number; rounds: number; tokens_issue: number; tokens_day: number;
   hours: { from: number; to: number; days: number[] } | null; notes: string;
@@ -1318,11 +1334,17 @@ export interface FactoryIssue extends FactoryFromOutside {
   agents?: number;
   /** who a lead started, and what each may use and took (axor-wrap's agents/lead_run) */
   tree?: FactoryNode[];
+  composition?: ComposedView | null;
 }
 export interface FactoryNode {
   id: string; parent: string; kind: "root" | "parent" | "leaf" | "neighbour"; name: string; does: string; paths: string[];
-  state: "running" | "checking" | "merged" | "refused" | "failed" | "stopped" | "empty" | "asks";
-  agents: number; starts: number; tokens: number; used: number; at: number; ended: number; why: string;
+  /** said: it only read, and told its lead what it found */
+  state: "running" | "checking" | "merged" | "refused" | "failed" | "stopped" | "empty" | "asks" | "said";
+  /** itself, and on a colleague's computer those set aside for it to start there */
+  agents: number; tokens: number; used: number; at: number; ended: number; why: string;
+  runs?: string; lane?: string;
+  /** "self" is the computer the lead runs on */
+  host?: string;
   /** an engine leaf: the tool doing its piece (gnomish, legion, a command) */
   engine?: string;
   /** what held where it ran */
@@ -1331,6 +1353,20 @@ export interface FactoryNode {
   counted?: boolean;
   /** "api": paid by an API key, not the subscription (Legion) */
   paid?: "api" | "subscription";
+}
+/** One lane of a swarm that an agent leads, as it is in force. */
+export interface ComposedLane {
+  name: string; template: string; runs: string; model: string; cap: number; tokens: number; hosts: string[]; paths: string[];
+  /** the lanes its agents may start others in */
+  into: string[]; reads: boolean; held: boolean; live?: number; used?: number;
+  /** as signed, in %: of the agents at once and of the tokens; and how many it has at least */
+  share?: number; part?: number; min?: number;
+}
+export interface ComposedView {
+  agents: number; spawns_total: number; run_tokens: number; lanes: ComposedLane[];
+  live?: number; starts?: number; used?: number;
+  /** what its lead asked for last, and what the lanes said to it */
+  decided?: { at: number; kind: string; lane: string; who: string; host: string; why: string }[];
 }
 export interface FactoryPast extends FactoryFromOutside {
   issue: number; title: string; way: FactoryMode; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
@@ -1659,8 +1695,8 @@ export type RemoteSealedOnlyCommand =
   /** start rights: a swarm's signing request, shown in the laptop's own words
    *  (answered with `lines` and their `digest`); signed with the laptop's keys
    *  only when `sign` names that digest (`decline`: closed unsigned) */
-  | { type: "sign_show"; swarm: string; request: string }
-  | { type: "sign"; swarm: string; request: string; digest: string; decline?: boolean }
+  | ({ type: "sign_show"; swarm: string; request: string } & SignHow)
+  | ({ type: "sign"; swarm: string; request: string; digest: string; decline?: boolean } & SignHow)
   /** control rights: the team's policy as it stands, taken by this laptop as
    *  if an operator signed it (`payload`: GET /v1/coding/policy/document's) */
   | { type: "policy_approve"; payload: Record<string, unknown> }
@@ -1734,6 +1770,8 @@ export interface RemoteFolderSessionsFrame {
 }
 
 /** what goes inside a sealed `d2h` frame */
+/** What the owner of a computer gives a colleague's swarms of it. */
+export type SignHow = { agents?: number; runtimes?: string[]; model?: string };
 export type RemoteInnerCommand = RemoteCommand | RemoteSealedOnlyCommand;
 
 export interface RemotePairRequest { device_id: string; device_pub: string; label: string; proof: string }
@@ -1760,8 +1798,8 @@ export type RemoteFrame =
       file?: { name: string; type: string; size: number; data: string };
       /** a `sign_show` answer: what the laptop signs, and the digest a `sign` names */
       lines?: string[]; digest?: string;
-      /** a `sign` answer: signed (false: declined) */
-      signed?: boolean }
+      /** a `sign` answer: signed (false: declined), and what to know now */
+      signed?: boolean; said?: string }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame
@@ -1946,6 +1984,8 @@ export interface InboxToolLow {
   check: string;
 }
 export interface Inbox {
+  /** a colleague asks for your computer, or said yes; absent on an older plane */
+  neighbours?: NeighbourAsk[];
   /** absent on an older plane */
   hooks_off?: InboxHooksOff[];
   /** absent on an older plane */
@@ -2115,6 +2155,8 @@ export interface SwarmView {
   /** what its agents took, without cache reads; a limit of 0 is none, and at one nothing new begins */
   tokens?: { hour: number; total: number; limits?: { hour: number; total: number }; reached?: "" | "hour" | "total" };
   lanes: Record<string, SwarmLane>;
+  /** of one that an agent leads: whom it may start */
+  composition?: ComposedView;
   slots: SwarmSlot[];
   hosts: SwarmHost[];
   /** orders waiting for the client's signer */
@@ -2142,12 +2184,26 @@ export interface SwarmSpecBody {
     receive_lanes?: string[] }>;
 }
 
+/** What a lane's agents run (core RUNTIME_PROVIDERS says what goes together). */
+export interface AgentTemplate { runtime: string; provider: string; model?: string; account_class?: "subscription" | "api" }
+/** A lane that a swarm's lead starts agents in: share and tokens are ceilings, in % of the whole's. */
+export interface LaneSpec {
+  template: string; share: number | string; tokens: number | string; min?: number; paths?: string[]; hosts?: string[];
+  spawn?: boolean; spawn_into?: string[]; max_depth?: number; pool?: string;
+}
+/** The spec of a swarm that an agent leads (core kernel/composition.py): the lead says what is done and in which lane, these say who and where. */
+export interface CompositionBody {
+  agents: number; spawns_total?: number | "auto"; run_tokens: number; lead: string; review?: string;
+  templates: Record<string, AgentTemplate>; lanes: Record<string, LaneSpec>; assign?: { paths: string[]; lane: string }[];
+  pools?: string[]; peers?: SwarmSpecBody["peers"]; egress?: unknown;
+}
+
 export type SwarmAsk =
-  | { kind: "spec"; spec: SwarmSpecBody }
+  | { kind: "spec"; spec: SwarmSpecBody | CompositionBody }
   | { kind: "command"; action: string; selector: Record<string, string>;
-      params?: Record<string, number> }
+      params?: Record<string, number | string[]> }
   /** Start: the swarm works on a program of its own, on the computer whose Keys signs it. */
-  | { kind: "launch"; spec: SwarmSpecBody; checkout: string; check: string; slots?: number;
+  | { kind: "launch"; spec: SwarmSpecBody | CompositionBody; checkout: string; check: string; slots?: number;
       program: { feature: string; repo: string; workstreams: Record<string, string[]>;
         /** Workstream -> the ones merged before it starts. */
         after?: Record<string, string[]>;
@@ -2165,12 +2221,6 @@ export type SwarmAsk =
 
 /** A question to a part's author after its work, and the answer its owner expects. */
 export interface ProgramAsk { q: string; a: string }
-export interface ProgramPlanSpec {
-  repo: string; feature: string; workstreams: Record<string, string[]>; after?: Record<string, string[]>;
-  check: string; agent: string;
-}
-/** a program_plan job's result: checkpoints the laptop's agent proposed */
-export interface ProgramPlan { checks: Record<string, string[]>; asks: Record<string, ProgramAsk[]>; agent: string }
 
 export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at: number };
 
@@ -2210,5 +2260,7 @@ export interface ProgramView {
   finish?: { state: "checking" | "opened" | "refused" | "merged" | "closed" | "waits"; at: number; head: string; url: string; why: string } | null;
   /** Who its lead started, and which of them its owner has stopped. */
   tree?: FactoryNode[];
+  /** Its lanes, and who runs in them now. */
+  composition?: ComposedView | null;
   prune?: string[];
 }

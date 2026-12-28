@@ -169,15 +169,28 @@ async def test_a_lead_s_tree_is_shown_and_one_agent_of_it_stopped(
         client: httpx.AsyncClient) -> None:
     c, url = client, "/v1/programs/auth"
     node = {"parent": "root", "kind": "leaf", "name": "api", "state": "running",
-            "does": "the api", "paths": ["server/**"], "agents": 1, "starts": 0, "tokens": 0,
+            "does": "the api", "paths": ["server/**"], "agents": 1, "lane": "codex", "host": "bob",
+            "tokens": 0,
             "used": 1200, "at": 5, "ended": 0, "why": ""}
     assert (await c.post(url, json=env(PROGRAM))).status_code == 204
     assert (await c.post(f"{url}/report", json={"seq": 1, "tree": [
         {**node, "id": "root", "parent": "", "kind": "root"},
         {**node, "id": "api", "secret": "never shown", "paths": "not a list"},
-        "junk"]})).status_code == 204
-    tree = (await c.get(url)).json()["tree"]
+        "junk"], "composition": {
+            "agents": 8, "live": 2, "run_tokens": 4_000_000,
+            "decided": [{"at": 5, "kind": "SPAWN_REFUSED", "lane": "codex",
+                         "why": "2 of 2 work in it", "x": 1}],
+            "lanes": [{"name": "codex", "cap": 2, "live": 1, "hosts": ["self", "bob"],
+                       "held": True, "secret": "never shown"}, "junk"]}})).status_code == 204
+    shown = (await c.get(url)).json()
+    tree, lanes = shown["tree"], shown["composition"]
     assert [n["id"] for n in tree] == ["root", "api"]
+    assert (tree[1]["lane"], tree[1]["host"]) == ("codex", "bob")
+    assert (lanes["agents"], lanes["live"], lanes["used"]) == (8, 2, 0)
+    [lane] = lanes["lanes"]
+    assert (lane["name"], lane["cap"], lane["held"]) == ("codex", 2, True)
+    assert lane["hosts"] == ["self", "bob"]
+    assert "secret" not in lane and lanes["decided"][0]["why"] == "2 of 2 work in it"
     assert "secret" not in tree[1] and tree[1]["paths"] == []
     for none in ("root", "nobody", None, ["api"]):
         assert (await c.post(f"{url}/prune", json={"node": none})).status_code == 409

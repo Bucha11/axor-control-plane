@@ -758,6 +758,23 @@ def for_host(doc: dict[str, Any], host: str, after: int) -> list[dict[str, Any]]
     return sorted(out, key=lambda x: x["pub"])
 
 
+def _composed(eff: Any) -> dict[str, Any]:  # noqa: ANN401
+    """The lanes a lead starts agents in, as commands and the org's ceiling
+    leave them; who runs in them its own computer tells (programs.view)."""
+    from axor_core.kernel import composition as comp
+
+    c, caps = eff.composition, comp.lane_caps(eff.composition)
+    lanes = [{
+        "name": k, "template": r.template, "runs": c.templates[r.template].get("runtime", ""),
+        "model": c.templates[r.template].get("model", ""),
+        "cap": caps[k], "tokens": comp.lane_tokens(c, k),
+        "share": r.share, "min": r.min, "part": r.tokens,
+        "hosts": list(r.hosts), "paths": list(r.paths), "into": list(r.spawn_into),
+        "reads": k == c.review, "held": bool(eff.lane_held.get(k))} for k, r in c.lanes.items()]
+    return {"agents": c.agents, "spawns_total": c.spawns_total, "run_tokens": c.run_tokens,
+            "lanes": lanes}
+
+
 def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
     """What the console shows (U5): the spec in force and its narrowing, the
     slots, the hosts, the refusals."""
@@ -771,6 +788,8 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
         "spec_seq": None if isinstance(eff, Refusal) else eff.spec.seq,
         "merge_halted": False if isinstance(eff, Refusal) else eff.merge_halted,
         "lanes": lanes,
+        **({"composition": _composed(eff)}
+           if not isinstance(eff, Refusal) and eff.composition else {}),
         "tokens": {**spent(doc, now), **({} if isinstance(eff, Refusal) else {
             "limits": _limits(eff), "reached": _at_limit(doc, eff, now)})},
         "slots": [{**{k: s[k] for k in ("slot", "lane", "variant", "attempt", "host", "state",

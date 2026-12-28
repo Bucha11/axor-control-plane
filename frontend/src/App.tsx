@@ -21,6 +21,7 @@ import { Factory } from "./tabs/Factory";
 import { Tools } from "./tabs/Tools";
 import { Swarms } from "./tabs/Swarms";
 import { SwarmBuild } from "./tabs/SwarmBuild";
+import { SwarmEdit } from "./tabs/SwarmEdit";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -370,7 +371,7 @@ export default function App() {
             : runIdParam === "swarm" && route.segments[2] === "build"
               ? <SwarmBuild key={route.segments[3] ?? ""} from={route.segments[3] ? safeDecode(route.segments[3]) : undefined} />
             : runIdParam === "swarm" && route.segments[2] === "live" && route.segments[3] && route.segments[4] === "edit"
-              ? <SwarmBuild key={`edit-${route.segments[3]}`} swarm={safeDecode(route.segments[3])} />
+              ? <SwarmEdit key={route.segments[3]} swarm={safeDecode(route.segments[3])} />
             : runIdParam === "swarm" && route.segments[2] === "live" && route.segments[3]
               ? <SwarmLive key={route.segments[3]} swarm={safeDecode(route.segments[3])} />
             : runIdParam === "swarm" && route.segments[2] && route.segments[3] === "report"

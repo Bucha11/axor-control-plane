@@ -220,6 +220,13 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/swarms/", "operate"),
     # a program: what its owner signed (routers/programs_api)
     ("/v1/programs/", "operate"),
+    # asking for a colleague's computer, or ending it; then the two computers
+    # say their steps with their own keys (routers/neighbours_api)
+    ("/v1/neighbours/end", "operate"),
+    ("/v1/neighbours/", "ingest"),
+    ("/v1/neighbours", "operate"),
+    # one swarm's computer asks another's, sealed (routers/relay_api)
+    ("/v1/relay/", "ingest"),
     # pausing a factory, stopping or repeating one of its issues
     ("/v1/factory/", "operate"),
     # an eval run posts its own report, like a tree run its snapshot
@@ -356,6 +363,7 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
     ("/v1/swarms/", "/orders"),        # a swarm's signer, and its hosts, read their orders
     ("/v1/swarms/", "/documents"),     # ...and the signer what the operator signed
+    ("/v1/neighbours/", ""),           # a request about a neighbour, for the two computers
     ("/v1/programs/", ""),             # a program run's laptop: its version, and the Stop
     # a tool check's machine: whether the page its agent was to fetch was read
     ("/v1/tools/canary/", "/seen"),

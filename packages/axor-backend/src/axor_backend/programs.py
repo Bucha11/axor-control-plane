@@ -140,6 +140,7 @@ def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # no
         "members": _str_map(body.get("members")),
         "reviews": [r for r in reviews[-REVIEWS_MAX:] if isinstance(r, dict)],
         "tree": [n for n in map(_node, tree[:TREE_MAX]) if n["id"]],
+        "composition": _composed(body.get("composition")),
     }
     doc["seen"] = now
     return None
@@ -244,11 +245,34 @@ def _node(raw: Any) -> dict[str, Any]:  # noqa: ANN401
     """One agent of a lead's tree, as axor-wrap's agents/lead_files shows it."""
     n = raw if isinstance(raw, dict) else {}
     paths = n.get("paths") if isinstance(n.get("paths"), list) else []
-    words = ("id", "parent", "kind", "name", "state", "does")
-    numbers = ("agents", "starts", "tokens", "used", "at", "ended")
+    words = ("id", "parent", "kind", "name", "state", "does", "runs", "lane", "host")
+    numbers = ("agents", "tokens", "used", "at", "ended")
     return {**{k: _text(n.get(k)) or "" for k in words},
             **{k: _num(n.get(k)) or 0 for k in numbers},
             "paths": [str(p)[:200] for p in paths[:12]], "why": str(n.get("why") or "")[:300]}
+
+
+def _composed(raw: Any) -> dict[str, Any] | None:  # noqa: ANN401
+    """The lanes its lead starts agents in, as they are now, and what was asked
+    of them last (axor-wrap's agents/lead_run: Keeper._composed)."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("lanes"), list):
+        return None
+
+    def names(value: Any) -> list[str]:  # noqa: ANN401
+        return [str(x)[:200] for x in value[:32]] if isinstance(value, list) else []
+
+    decided = raw.get("decided") if isinstance(raw.get("decided"), list) else []
+    return {
+        **{k: _num(raw.get(k)) or 0
+           for k in ("agents", "live", "starts", "spawns_total", "used", "run_tokens")},
+        "lanes": [{**{k: _text(x.get(k)) or "" for k in ("name", "template", "runs", "model")},
+                   **{k: _num(x.get(k)) or 0 for k in ("cap", "live", "used", "tokens")},
+                   **{k: names(x.get(k)) for k in ("hosts", "paths", "into")},
+                   **{k: x.get(k) is True for k in ("reads", "held")}}
+                  for x in raw["lanes"][:32] if isinstance(x, dict)],
+        "decided": [{**{k: _text(x.get(k)) or "" for k in ("kind", "lane", "who", "host")},
+                     "at": _num(x.get("at")) or 0, "why": str(x.get("why") or "")[:300]}
+                    for x in decided[-20:] if isinstance(x, dict)]}
 
 
 def _gate_seen(raw: Any) -> dict[str, Any] | None:  # noqa: ANN401
@@ -310,5 +334,6 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
         "stopped_at": doc.get("stopped_at"),
         "finish": doc.get("finish"),
         "tree": report.get("tree") or [],
+        "composition": report.get("composition"),
         "prune": doc.get("prune") or [],
     }

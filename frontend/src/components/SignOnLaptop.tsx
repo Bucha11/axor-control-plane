@@ -5,18 +5,21 @@
 // holds no key: the laptop's axor Keys signs, as `axor-wrap keys sign` would.
 import { useState } from "react";
 import { sendToLaptop, controls } from "../pairedControl";
+import type { SignHow } from "../api";
 import { useRemote } from "../remoteStore";
 import { errorWords } from "../refusal";
 import { C, MONO, btnPrimary, btnSecondary } from "../theme";
 
 type Shown = { machine: string; host: string; lines: string[]; digest: string };
 
-export function SignOnLaptop({ swarm, request, onDone }: { swarm: string; request: string; onDone?: (signed: boolean) => void }) {
+/** ``machine``: the one that must sign it; ``how``: what its owner chose here for it to say and sign. */
+export function SignOnLaptop({ swarm, request, machine: only, how, onDone }: {
+  swarm: string; request: string; machine?: string; how?: SignHow; onDone?: (signed: boolean) => void }) {
   const hosts = useRemote((s) => s.hosts);
   const dev = useRemote((s) => s.dev);
   const keyed = useRemote((s) => s.keyed);
   const revoked = useRemote((s) => s.revoked);
-  const mine = (hosts ?? []).filter((h) => controls(h, dev, keyed, revoked)
+  const mine = (hosts ?? []).filter((h) => (!only || h.machine_id === only) && controls(h, dev, keyed, revoked)
     && h.devices?.find((d) => d.id === dev)?.allow_spawn);
   const [shown, setShown] = useState<Shown | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,14 +29,15 @@ export function SignOnLaptop({ swarm, request, onDone }: { swarm: string; reques
   const terminal = (
     <details open={!mine.length} style={{ marginTop: 10, fontSize: 13, color: C.mut }}>
       <summary style={{ cursor: "pointer" }}>{mine.length ? "From that computer's terminal" : "On your computer, in a terminal"}</summary>
-      <code style={{ fontFamily: MONO, overflowWrap: "anywhere" }}>axor-wrap keys sign {swarm} {request}</code></details>
+      <code style={{ fontFamily: MONO, overflowWrap: "anywhere" }}>{swarm === "@neighbour" ? `axor-wrap neighbour sign ${request}${how?.agents ? ` --agents ${how.agents}` : ""}${how?.runtimes?.length ? ` --runtime ${how.runtimes.join(",")}` : ""}`
+        : `axor-wrap keys sign ${swarm} ${request}`}</code></details>
   );
   if (!mine.length) return terminal;
 
   const show = async (machine: string, host: string) => {
     setBusy(true); setSaid("");
     try {
-      const got = await sendToLaptop(machine, { type: "sign_show", swarm, request });
+      const got = await sendToLaptop(machine, { type: "sign_show", swarm, request, ...how });
       setShown({ machine, host, lines: got.lines ?? [], digest: got.digest ?? "" });
     } catch (e) {
       setSaid(errorWords(e instanceof Error ? e.message : String(e)));
@@ -43,9 +47,9 @@ export function SignOnLaptop({ swarm, request, onDone }: { swarm: string; reques
     if (!shown) return;
     setBusy(true); setSaid("");
     try {
-      const got = await sendToLaptop(shown.machine, { type: "sign", swarm, request, digest: shown.digest, decline });
+      const got = await sendToLaptop(shown.machine, { type: "sign", swarm, request, digest: shown.digest, decline, ...how });
       setShown(null);
-      setSaid(got.signed ? `signed on ${shown.host}` : "declined");
+      setSaid(got.signed ? got.said || `signed on ${shown.host}` : "declined");
       onDone?.(!!got.signed);
     } catch (e) {
       // what was shown is no longer what the laptop would sign: look again

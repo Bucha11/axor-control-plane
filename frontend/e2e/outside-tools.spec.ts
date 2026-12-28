@@ -186,7 +186,7 @@ test("Factory settings: work from T3 Code is taken once it is ticked, and signed
     repos: [{ path: "/home/ada/shop", label: repo, skills: [] }] }] } }));
   await page.route("**/v1/factory", (r) => r.fulfill({ json: { boards: [] } }));
   await goHash(page, "factory");
-  await page.getByTestId("swarm-build-pick").selectOption("/home/ada/shop");
+  await page.getByTestId("swarm-build-pick").selectOption({ label: repo });
   const outside = page.getByTestId("factory-sec-outside");
   await outside.locator("summary").click();
   await expect(outside).toContainText("Orca, bb, T3 Code or Gnomish hand work to this factory.");
@@ -220,7 +220,7 @@ test("Factory settings: From your tools and Engines are signed with the rest, Le
     repos: [{ path: "/home/ada/shop", label: repo, skills: [] }] }] } }));
   await page.route("**/v1/factory", (r) => r.fulfill({ json: { boards: [] } }));
   await goHash(page, "factory");
-  await page.getByTestId("swarm-build-pick").selectOption("/home/ada/shop");
+  await page.getByTestId("swarm-build-pick").selectOption({ label: repo });
   const outside = page.getByTestId("factory-sec-outside");
   await expect(outside.locator("summary")).toContainText("From your tools none");
   await outside.locator("summary").click();
@@ -277,7 +277,7 @@ test("Factory settings: a repository that hands nothing to or from your tools si
     repos: [{ path: "/home/ada/shop", label: repo, skills: [] }] }] } }));
   await page.route("**/v1/factory", (r) => r.fulfill({ json: { boards: [] } }));
   await goHash(page, "factory");
-  await page.getByTestId("swarm-build-pick").selectOption("/home/ada/shop");
+  await page.getByTestId("swarm-build-pick").selectOption({ label: repo });
   await page.getByTestId("factory-on").click();
   await expect(page.getByTestId("factory-sent")).toBeVisible();
   const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-${slug}`)).json()).requests.slice(-1);

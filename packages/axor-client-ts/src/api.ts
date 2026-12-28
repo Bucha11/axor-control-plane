@@ -15,8 +15,8 @@ import type {
   PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
-  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmView, FactoryBoard, ProgramRow, ProgramView, SwarmSpecBody, SwarmAsk, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
-  Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, ProgramPlanSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
+  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, NeighbourAsk, SwarmView, FactoryBoard, ProgramRow, ProgramView, SwarmSpecBody, SwarmAsk, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
+  Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts,
   ToolsView, ToolCheckSpec, ToolConnectSpec, ToolDisconnectSpec
@@ -226,6 +226,16 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/swarms/${encodeURIComponent(swarm)}/requests`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask),
       }).then((r) => j<{ id: string }>(r)),
+    /** Colleagues' computers for your swarms: what waits for a yes, and asking (each signs on their own computer). */
+    neighbourAsks: () => af("/v1/neighbours").then((r) => j<{ asks: NeighbourAsk[] }>(r)),
+    askNeighbour: (ask: { machine_id: string; asker_machine: string; repo: string }) =>
+      af("/v1/neighbours", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask) })
+        .then((r) => j<{ id: string }>(r)),
+    endNeighbour: (machine_id: string, name: string) =>
+      af("/v1/neighbours/end", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ machine_id, name }) })
+        .then((r) => j<{ id: string }>(r)),
+    closeNeighbourAsk: (id: string) => af(`/v1/neighbours/${encodeURIComponent(id)}/close`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => { if (!r.ok) return j<void>(r); }),
     /** Programs across members (PG10), and one as its gateway reports it. */
     factoryBoards: () => af("/v1/factory").then((r) => j<{ boards: FactoryBoard[] }>(r)),
     factoryPause: (board: string, paused: boolean) => af(`/v1/factory/${encodeURIComponent(board)}/pause`,
@@ -767,11 +777,6 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/machine-jobs", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ machine_id: machineId, kind: "recipe_draft", spec: { text, agent } }),
-      }).then((r) => j<MachineJob>(r)),
-    queueProgramPlan: (machineId: string, spec: ProgramPlanSpec) =>
-      af("/v1/machine-jobs", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ machine_id: machineId, kind: "program_plan", spec }),
       }).then((r) => j<MachineJob>(r)),
     treeRecipes: () => af("/v1/tree-recipes").then((r) => j<TreeRecipes>(r)),
     pickTreeRecipe: (task: string) =>

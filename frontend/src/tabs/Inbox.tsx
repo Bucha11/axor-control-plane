@@ -29,6 +29,7 @@ import { platformWord } from "../deviceLabel";
 import { useNodeNames } from "../useNodeName";
 import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
 import { Dot, Pill, SectionHead } from "../components/Look";
+import { NeighbourCard } from "../components/Computers";
 import Busy from "../components/Busy";
 import { levelWords } from "../toolWords";
 
@@ -110,6 +111,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const trees = d?.trees ?? [];
   const service = d?.service ?? [];
   const hooksOff = d?.hooks_off ?? [];
+  const neighbours = d?.neighbours ?? [];
   const toolsLow = d?.tools_low ?? [];
   // a push's request already answered (here or elsewhere): said, not a blank
   const itemGone = !!item && inbox.isSuccess
@@ -117,12 +119,12 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const [said, setSaid] = useSaid();
   const loading = inbox.isPending && !waiting.length;
 
-  const waitsHere = waiting.length + trees.length + asks.length + handoffs.length + held.length + pairs.length + keys.length;
+  const waitsHere = waiting.length + trees.length + asks.length + handoffs.length + held.length + pairs.length + keys.length + neighbours.length;
   const looks = finished.length + suggested.length + incidents.items.length + observed.length + service.length + hooksOff.length + toolsLow.length;
   // what waits, by kind: a pill narrows the list to one
   const [kind, setKind] = useState<Kind>("all");
   const counts: Record<Kind, number> = {
-    all: waitsHere, requests: waiting.length + trees.length + asks.length + pairs.length + keys.length,
+    all: waitsHere, requests: waiting.length + trees.length + asks.length + pairs.length + keys.length + neighbours.length,
     handoffs: handoffs.length, messages: held.length,
   };
   const show = (k: Kind) => kind === "all" || kind === k;
@@ -225,6 +227,12 @@ export default function Inbox({ item }: { item?: string } = {}) {
             {pairs.map((r) => <PairRow key={r.id} r={r} focused={item === `pair:${r.id}`} />)}
           </div>
         </>
+      )}
+
+      {show("requests") && neighbours.length > 0 && (
+        <div style={group} data-testid="inbox-neighbours">
+          {neighbours.map((a) => <NeighbourCard key={a.id} a={a} style={card} />)}
+        </div>
       )}
 
       {show("requests") && keys.length > 0 && (

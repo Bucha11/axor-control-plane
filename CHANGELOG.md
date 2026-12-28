@@ -9,12 +9,30 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Added
 
+- **A colleague's computer is added in the console.** New swarm → Computers → "Add a colleague's computer": pick it, and the request waits in their Inbox. They choose how many agents at once, and which, and say yes on their computer; then you say yes on yours. Each computer shows in its own words what the yes does and signs with its own keys. The form lists the computers of a repository, says which are connected, and gives pieces only to the ticked ones. Either of the two ends it there. Needs axor-wrap 0.5.110 on both.
+- **No VPN and no open port between them.** The two computers talk through the Control Plane, sealed for each other: it sees which talk, when and how much, and not what. It holds what is on its way in memory, so run one `axor-backend` process, as before.
+- **Claude Code and Codex in one swarm.** Tick both, each with its model, and say which leads. The factory's settings have the same.
+- **Lanes: you say who works, where, how many and for how many tokens; the lead only says what is done.** New swarm shows the lanes that come of what you ticked, each with its number of agents, its tokens and its computers. "Change the lanes" opens the rest: a model for each lane, the files its agents may write, the order of computers, which lanes start others, and files that only one lane may have. The lead puts a piece in a lane and cannot change what the lane is, whatever a task or a file tells it. Needs axor-wrap 0.5.110.
+- **Who works in which lane is on the page of the work**, with the tokens each lane took and what the lead asked for and did not get. The tree names each agent's lane and computer.
+- **A swarm at work can be changed.** Its agents and controls lowers, holds or stops the whole or one lane; "Change" makes a new version, which may also raise and add. The work goes on.
+- **Tokens in all** for a new swarm: 500,000 for each agent at once unless you say otherwise.
 - **T3 Code is one of your tools.** Settings → Your tools and the Tools tab show it on each computer, with its version, its level and `axor-wrap tools connect t3code`. Add asks which of Claude Code and Codex to guard, and Remove takes axor out of it again. The factory's settings have a "T3 Code" tick under "From your tools", its work on the board says "from T3 Code", and its sessions read "via T3 Code". The plane takes `t3code` as a tool, as the tool that started a session and in `outside.from`.
 - **Your own tools, on a tab of their own.** Sessions → Tools shows, for each of your computers, Orca, bb, Gnomish, Legion and named command engines: the version and whether it was tested, how much of Axor holds there (every call checked, in its box, only the result checked, not guarded), when that was last checked, and what is connected. A tool not connected shows the one command that connects it, with a copy button. "Check again" asks that computer to check it. A tool guarded less than a repository's factory there asks is in the Inbox: "Orca on KOMPUTER is not guarded". Computers say this from the next axor-wrap.
 - **Work from Orca, bb and Gnomish is on the factory's board.** It says where it came from ("from Orca") and what held where it ran. One that waits for a go has the button for the owner of its computer, and the go is signed there, as a plan's is. A lead's piece done by Gnomish, Legion or a command shows the engine and its level, and "tokens not counted" or "paid by API key" where that is so.
 - **The factory's settings have "From your tools" and "Engines".** Which tools may hand work over, the ways they may ask for, when a go is needed, how many at once, a token ceiling, how their work comes back, and the least guard it may run under; Gnomish, Legion (with what it sends to your Hugging Face dataset, said first) and named commands. Signed with the rest; a repository that uses neither signs neither.
 - **A session started by Orca or bb reads "via Orca".**
 - **Your tools are added in Settings, with no terminal.** Settings → Machines → Your tools shows, on each of your computers, Orca, bb, Gnomish and Legion: found or not, the version, how much of Axor holds, what is connected, and Add, Remove and Check again. Orca and bb take a tick for each of Claude Code and Codex found there; Gnomish an image (the project's by default) and whether its project file changes; Legion is added once you ticked that you read what it sends where. The computer's steps show as it goes, one short line each, then the level it left and, where it holds less, why. When Orca asks to trust the axor plugin, its fingerprint is on the page with "Trust it". "Other tool" adds a named command to a repository's factory engines, signed with the rest of its settings, and gives a tool that speaks MCP or ACP the line to paste (`axor-wrap work mcp`, `axor-wrap work acp`). The Tools tab has the same buttons; the command stays as a small line for a terminal. These are machine jobs `tool_connect` and `tool_disconnect`, given only to a computer that lists them and queued only by its owner, never on a team runner.
+
+### Changed
+
+- **The factory's settings start with a ceiling of 5 million tokens an issue.** A swarm needs one, 0.1 million or more: settings without it are not saved while a swarm is among the ways.
+- **The spec of a swarm that no agent leads is changed as JSON.** The page with clicks edits lanes of the new kind.
+- **A colleague's computer, and the factory's swarm, may have up to 64 agents at once**, as a swarm of your own. It was 20.
+- **New swarm asks less.** What to build, the repository, the check, who works on it, on whose computers. There is no "How it is worked on" any more: one agent always leads.
+
+### Removed
+
+- **Parts named by hand, questions to their authors, and "Suggest checks and questions".** The lead cuts the work. Hidden checks stay, under More.
 
 ## 0.7.149 — 2026-12-28
 

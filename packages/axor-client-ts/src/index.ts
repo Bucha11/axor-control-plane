@@ -21,3 +21,4 @@ export * as remoteCore from "./remote/core.ts";
 export * from "./control.ts";
 export * from "./config.ts";
 export * from "./replay.ts";
+export * as lanes from "./lanes.ts";

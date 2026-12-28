@@ -231,6 +231,12 @@ def pair_request(by: str, node_id: str, profiles: dict[str, dict[str, Any]],
                 f"/#/inbox?item=pair:{_id(request_id)}", f"pair:{request_id}")
 
 
+def neighbour_asked(who: str, host: str, repo: str, request_id: str) -> dict[str, Any]:
+    return _msg("neighbour_asked", cut(host, 40),
+                f"{who} asks this computer to do pieces of {cut(repo, 60)}",
+                f"/#/inbox?item=neighbour:{_id(request_id)}", f"neighbour:{request_id}")
+
+
 def held_message(from_node: str, to_node: str, profiles: dict[str, dict[str, Any]],
                  note_id: str) -> dict[str, Any]:
     """Who wrote to whom — never the text: it shows on a lock screen, and it
