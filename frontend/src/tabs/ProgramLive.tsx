@@ -18,6 +18,7 @@ import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { Composed } from "../components/Lanes";
 import { LeadTree } from "../components/LeadTree";
+import { RouteLive } from "../components/RouteLive";
 import { ResetName } from "../components/ResetName";
 import { SignOnLaptop } from "../components/SignOnLaptop";
 import { useBack } from "../backLink";
@@ -252,6 +253,9 @@ export function ProgramLive({ program }: { program: string }) {
         {(done || v.finish?.state === "waits") && <Finish key={v.finish?.at ?? 0} program={program} v={v} />}
         <SectionHead style={{ marginTop: 22 }}>{(v.workstreams ?? []).length === 1 ? "The work" : "Parts"}</SectionHead>
         <Parts v={v} program={program} />
+        {v.route && <><SectionHead style={{ marginTop: 22 }}>Checkpoints</SectionHead>
+          <RouteLive program={program} route={v.route} live={v.stopped_at == null && !done && !idle(v)}
+            repo={v.program.repo} task={v.program.feature} /></>}
         {!!v.tree?.length && <><SectionHead style={{ marginTop: 22 }}>Who works on it</SectionHead>
           <LeadTree nodes={v.tree} live={v.stopped_at == null && !idle(v)} onStop={prune} ends={(node) => (v.prune ?? []).includes(node)} /></>}
         {v.composition && <><SectionHead style={{ marginTop: 22 }}>Lanes</SectionHead><Composed c={v.composition} live={v.stopped_at == null && !idle(v)} /></>}

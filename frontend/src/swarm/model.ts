@@ -207,19 +207,6 @@ export const STATE_WORD: Record<GateState, string> = {
   out_of_attempts: "out of attempts", out_of_budget: "out of budget", current: "now", ahead: "ahead",
 };
 
-export const CHECK_WORDS: Record<CheckKind, string> = {
-  tests: "Tests pass", exists: "File or symbol exists", absent: "File or symbol is gone",
-  command: "Command exits with", commit: "Commit is on the branch, it builds", script: "Own check script",
-};
-
-export const ANSWER_WORDS: Record<AnswerType, string> = {
-  path: "a file path", number: "a number", yesno: "yes / no", choice: "one of a list",
-};
-
-export const ASK_WORDS: Record<Question["ask"], string> = {
-  all: "every live node", leg: "this leg's nodes", lead: "the lead",
-};
-
 export const MODE_WORDS: Record<Mode, string> = {
   single: "One agent", swarm: "Swarm, no route", route: "Swarm with a route",
 };

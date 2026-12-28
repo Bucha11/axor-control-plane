@@ -513,7 +513,7 @@ function RunBody({ run, gate, done, narrow, paused, setPaused }: {
           <button data-testid="swarm-stop" style={btnSecondary({ color: C.red })}
             onClick={() => void act("Stopped the swarm", "Why stop the whole swarm?")}>Stop</button>
           {!narrow && <button data-testid="swarm-change-route" style={btnSecondary()}
-            onClick={() => navigate("govern/swarm/new", { from: run.id })}>Change the route</button>}
+            onClick={() => navigate("govern/swarm/build")}>Change the route</button>}
           <button onClick={() => navigate(`govern/swarm/${encodeURIComponent(run.id)}/report`)}
             style={{ background: "none", border: "none", color: C.steel, cursor: "pointer", fontSize: 13.5,
               marginLeft: "auto" }}>Report so far →</button>
@@ -720,7 +720,7 @@ export function SwarmInbox() {
     if (labelText === "Find the cause") { navigate(`govern/swarm/${encodeURIComponent(a.run)}`, { gate: a.gate }); return; }
     if (labelText === "Open the report") { navigate(`govern/swarm/${encodeURIComponent(a.run)}/report`); return; }
     if (labelText === "Change the route" || labelText === "Replace the question") {
-      navigate("govern/swarm/new", { from: a.run }); return;
+      navigate("govern/swarm/build"); return;
     }
     if (signed) {
       const why = await askPrompt(`Why? (${labelText})`);

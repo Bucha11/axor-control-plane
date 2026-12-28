@@ -13,7 +13,6 @@
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
 import PolicyList, { type PolicyFilter } from "./components/PolicyList";
-import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { SwarmLive } from "./tabs/SwarmLive";
 import { ProgramLive, factoryIssue } from "./tabs/ProgramLive";
@@ -366,8 +365,7 @@ export default function App() {
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
             : runIdParam === "program" && route.segments[2]
               ? <ProgramLive key={route.segments[2]} program={safeDecode(route.segments[2])} />
-            : runIdParam === "swarm" && route.segments[2] === "new"
-              ? <RouteBuilder from={route.query.from} task={route.query.task} />
+            : runIdParam === "swarm" && route.segments[2] === "new" ? <SwarmBuild />
             : runIdParam === "swarm" && route.segments[2] === "compare" ? <SwarmCompare />
             : runIdParam === "swarm" && route.segments[2] === "settings" ? <SwarmSettings />
             : runIdParam === "swarm" && route.segments[2] === "build"

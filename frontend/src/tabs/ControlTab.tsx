@@ -1066,7 +1066,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
         {newTree}
         {runOnRunner}
         {side !== "production" && (
-          <button data-testid="agents-new-swarm" onClick={() => navigate("govern/swarm/new")}
+          <button data-testid="agents-new-swarm" onClick={() => navigate("govern/swarm/build")}
             style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "4px 8px", whiteSpace: "nowrap" })}>
             New swarm
           </button>

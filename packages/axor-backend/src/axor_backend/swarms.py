@@ -648,7 +648,9 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
                                  + " or ".join(LOCAL_RUNTIMES))
             agents = sum(n for lane in got.lanes.values() for n in lane.replicas.values())
             item = {"kind": "launch", "spec": spec,
-                    **_launch(swarm, {"slots": min(64, max(1, agents)), **body})}
+                    **_launch(swarm, {"slots": min(64, max(1, agents)), **body}),
+                    # its checkpoints as its owner writes them; none: its lead's planner writes them
+                    **({"route": _gates(body["route"])} if body.get("route") else {})}
     elif body["kind"] == "finish":           # its program's checks again, then the PR to main
         item = {"kind": "finish"}
     else:

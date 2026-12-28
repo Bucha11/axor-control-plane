@@ -151,6 +151,75 @@ test("the lanes of a swarm that an agent leads: who works in each, lowered by a 
   expect(spec.templates["codex@1"]).toBeUndefined();
 });
 
+test("a swarm's checkpoints: what code saw, what copies of its agents answered, a new version signed in Keys, a suggestion from the computer", async ({ page, request }) => {
+  const swarm = uniqueNode("route").toLowerCase().replace(/[^a-z0-9._-]/g, "-"), base = `${BACKEND}/v1/swarms/${swarm}`;
+  await seedNode(request, uniqueNode("swarm-agent"));
+  await setConnection(page, { mode: "adapter" });
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop", repo_label: "", agents: ["claude-code", "codex"],
+    last_seen: "", online: true, yours: true, jobs: ["route_plan"], repos: [{ path: "/home/ada/app", label: "acme/app", skills: [] }] }] } }));
+  let queued: Record<string, unknown> | null = null;
+  await page.route("**/v1/machine-jobs", (r) => { queued = r.request().postDataJSON(); return r.fulfill({ json: { job_id: "job-r1", state: "queued" } }); });
+  await page.route("**/v1/machine-jobs/job-r1", (r) => r.fulfill({ json: { job_id: "job-r1", state: "done", progress: { result: { route: [
+    { id: "docs", goal: "the discount is told in the docs", world: [{ kind: "file_exists", args: { path: "docs/discount.md" } }], outputs: [],
+      questions: [{ id: "q0", text: "Which rounding?", schema: "enum", expected: "down", choices: ["down", "up"], sure: true }] }] } } } }));
+  expect((await request.post(`${base}/spec`, { data: env({ kind: "spec", swarm, seq: 1, ...LED }) })).status()).toBe(204);
+  expect((await request.post(`${BACKEND}/v1/programs/${swarm}`, { data: program(swarm) })).status()).toBe(204);
+  const q0 = { id: "q0", text: "Does an order of exactly 100 get the discount?", schema: "yesno", expected: "no", sure: true };
+  expect((await request.post(`${BACKEND}/v1/programs/${swarm}/report`, { data: { seq: 1, route: { version: 1, hash: "h".repeat(64),
+    refused: { version: 2, why: "it is not signed by the owner of this swarm" },
+    gates: [{ id: "fails", goal: "a test shows the bug", world: [{ kind: "test_fails_at_base", args: { test: "$out.proof" } }],
+      outputs: [{ name: "proof", kind: "test" }], attempts: 2, ask: true, state: "reached", saw: "tests/test_discount.py fails at the base", questions: [q0] },
+    { id: "fixed", goal: "the discount holds", world: [{ kind: "tests_pass", args: {} }], outputs: [], attempts: 3, ask: true, state: "open", saw: "", questions: [] }],
+    answers: [{ key: "fails.q0", who: "api", said: "no", right: true }, { key: "fails.q0", who: "web", said: "yes", right: false }],
+    misled: ["web: Does an order of exactly 100 get the discount? yes"], again: 1, tokens: 42_000 } } })).status()).toBe(204);
+
+  await goHash(page, `govern/program/${swarm}`);
+  const route = page.getByTestId("route-live");
+  await expect(page.getByTestId("route-refused")).toContainText("Version 2 of its checkpoints did not hold: it is not signed by the owner of this swarm. It walks version 1.");
+  const fails = page.getByTestId("route-gate-fails");
+  await expect(fails).toContainText("reached");
+  await expect(fails).toContainText("the test its output proof fails on the code the work began from");
+  await expect(fails).toContainText("Code saw: tests/test_discount.py fails at the base");
+  const asked = page.getByTestId("route-question-fails-q0");
+  await expect(asked).toContainText("hidden from the agents · confirmed: a wrong answer holds the piece");
+  await expect(asked).toContainText("api: no");
+  await expect(asked).toContainText("web: yes");
+  await expect(page.getByTestId("route-gate-fixed")).toContainText("next");
+  await expect(page.getByTestId("route-sums")).toContainText("1 piece went again for a confirmed point · asking the copies took 42k tokens");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/program-route.png`, fullPage: true });
+
+  // a new version: written here, suggested on the computer, signed in axor Keys
+  await route.getByTestId("route-change").click();
+  await expect(page.getByTestId("route-suggest")).toContainText("an agent of another kind reads the task again");
+  await page.getByTestId("route-edit-add").click();
+  await expect(page.getByTestId("route-edit-problem")).toContainText("gate-3: say what holds there");
+  await page.getByTestId("route-edit-goal-2").fill("the discount is told in the docs");
+  await page.getByTestId("route-edit-ask-2").click();
+  const q = page.getByTestId("route-edit-question-2-0");
+  await q.getByLabel("question").fill("Which rounding?");
+  await q.getByLabel("answered as").selectOption("enum");
+  await q.getByLabel("choices").fill("down, up");
+  await q.getByLabel("expected answer").fill("sideways");
+  await expect(page.getByTestId("route-edit-problem")).toContainText("the answer is one of the choices");
+  await q.getByLabel("expected answer").fill("down");
+  await expect(page.getByTestId("route-edit-problem")).toHaveText("");
+  await page.getByTestId("route-edit-send").click();
+  await expect(route).toContainText(`axor-wrap keys sign ${swarm}`);
+  const asks = (await (await request.get(base)).json()).requests;
+  expect(asks.slice(-1)[0]).toMatchObject({ kind: "route", gates: [{ id: "fails", attempts: 2, questions: [{ ...q0, id: "q0" }] },
+    { id: "fixed", attempts: 3 }, { id: "gate-3", goal: "the discount is told in the docs",
+      questions: [{ text: "Which rounding?", schema: "enum", expected: "down", choices: ["down", "up"] }] }] });
+  await goHash(page, `govern/swarm/live/${swarm}`);
+  await expect(page.getByTestId("swarm-live-requests")).toContainText("a new version of its checkpoints: a test shows the bug → the discount holds → the discount is told in the docs");
+
+  await goHash(page, `govern/program/${swarm}`);
+  await page.getByTestId("route-change").click();
+  await page.getByTestId("route-suggest-ask").click();
+  await expect(page.getByTestId("route-suggest")).toContainText("Filled in above");
+  expect(queued).toMatchObject({ machine_id: "m1", kind: "route_plan", spec: { repo: "/home/ada/app", text: "SSO login", agent: "claude-code", reader: "codex" } });
+  await expect(page.getByTestId("route-edit-goal-0")).toHaveValue("the discount is told in the docs");
+});
+
 test("a swarm that no agent leads is changed as JSON", async ({ page, request }) => {
   const swarm = uniqueNode("built").toLowerCase().replace(/[^a-z0-9._-]/g, "-");
   await seedNode(request, uniqueNode("swarm-agent"));

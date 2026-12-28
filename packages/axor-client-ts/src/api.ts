@@ -783,6 +783,12 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ machine_id: machineId, kind: "recipe_draft", spec: { text, agent } }),
       }).then((r) => j<MachineJob>(r)),
+    /** Checkpoints for a swarm's task, suggested in one of the machine's repositories (axor-wrap worker run_route_plan). */
+    queueRoutePlan: (machineId: string, spec: { repo: string; text: string; agent: string; reader: string }) =>
+      af("/v1/machine-jobs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ machine_id: machineId, kind: "route_plan", spec }),
+      }).then((r) => j<MachineJob>(r)),
     treeRecipes: () => af("/v1/tree-recipes").then((r) => j<TreeRecipes>(r)),
     pickTreeRecipe: (task: string) =>
       af("/v1/tree-recipes/pick", {

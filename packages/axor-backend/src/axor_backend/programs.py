@@ -121,6 +121,34 @@ def _str_map(raw: Any, cap: int = 200) -> dict[str, Any]:  # noqa: ANN401
     return {str(k)[:64]: v for k, v in list(raw.items())[:cap]} if isinstance(raw, dict) else {}
 
 
+_GATE_SHOWN = ("id", "goal", "world", "outputs", "attempts", "ask", "state", "saw")
+_ASK_SHOWN = ("id", "text", "schema", "expected", "choices", "sure")
+
+
+def route_of(r: Any) -> dict[str, Any] | None:  # noqa: ANN401
+    """A swarm's checkpoints as its computer reports them (axor-wrap's
+    lead_files.route_shown): the page reads only what holds its shape."""
+    if not isinstance(r, dict) or not isinstance(r.get("gates"), list):
+        return None
+    gates = [{**{k: g[k] for k in _GATE_SHOWN if k in g},
+              "questions": [{k: q[k] for k in _ASK_SHOWN if k in q}
+                            for q in g.get("questions") or [] if isinstance(q, dict)][:5]}
+             for g in r["gates"][:10] if isinstance(g, dict) and isinstance(g.get("id"), str)
+             and g.get("state") in ("reached", "open", "ahead")
+             and isinstance(g.get("questions", []), list)]
+    refused = r.get("refused")
+    return {"version": r.get("version") if isinstance(r.get("version"), int) else 0,
+            "refused": {"version": refused.get("version") if isinstance(refused.get("version"), int)
+                        else 0, "why": str(refused.get("why") or "")[:300]}
+            if isinstance(refused, dict) else None,
+            "gates": gates,
+            "answers": [a for a in (r.get("answers") or [])[:100] if isinstance(a, dict)
+                        and isinstance(a.get("key"), str) and isinstance(a.get("right"), bool)],
+            "misled": [str(m)[:300] for m in r.get("misled") or [] if isinstance(m, str)][:12],
+            **{k: r[k] if isinstance(r.get(k), int) and not isinstance(r[k], bool) else 0
+               for k in ("again", "tokens")}}
+
+
 def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # noqa: ANN401
     if doc["program"] is None:
         return "no program yet"
@@ -141,6 +169,7 @@ def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # no
         "reviews": [r for r in reviews[-REVIEWS_MAX:] if isinstance(r, dict)],
         "tree": [n for n in map(_node, tree[:TREE_MAX]) if n["id"]],
         "composition": _composed(body.get("composition")),
+        "route": route_of(body.get("route")),
     }
     doc["seen"] = now
     return None
@@ -335,5 +364,6 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
         "finish": doc.get("finish"),
         "tree": report.get("tree") or [],
         "composition": report.get("composition"),
+        "route": report.get("route"),
         "prune": doc.get("prune") or [],
     }

@@ -206,6 +206,7 @@ function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[]
             : r.kind === "factory" ? (r.on ? `work on the issues of ${r.repo}` : `stop working on the issues of ${r.repo}`)
             : r.kind === "go" ? ("item" in r ? `let ${r.item} of ${r.repo} begin` : `let ${r.repo}#${r.issue} go on`)
             : r.kind === "finish" ? "check the work and open its pull request"
+            : r.kind === "route" ? `a new version of its checkpoints: ${r.gates.map((g) => g.goal).join(" → ")}`
             : lowersWords(r.params) ? `${selectorWords(r.selector)}: down to ${lowersWords(r.params)}`
             : `${actionWords(r.action)} on ${selectorWords(r.selector)}`}
           <SignOnLaptop swarm={swarm} request={r.id}

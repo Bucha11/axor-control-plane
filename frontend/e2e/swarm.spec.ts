@@ -79,52 +79,6 @@ test.describe("swarm run", () => {
   });
 });
 
-test.describe("route builder", () => {
-  test("a template: a gate that holds before the start is flagged; a gate with no world check cannot be saved", async ({ page }) => {
-    await prep(page);
-    await page.goto("/#/govern/swarm/new");
-    await expect(page.getByTestId("start-swarm")).toBeDisabled();
-    await page.getByTestId("check-route").click();
-    await expect(page.getByTestId("builder-problem-green")).toHaveText("This gate measures nothing: it already holds before the start.");
-    // a warning does not block; the summary shows the route's hash
-    await page.getByTestId("start-swarm").click();
-    await expect(page.getByTestId("start-summary")).toContainText("5 gates · 5 questions");
-    await expect(page.getByTestId("start-summary")).toContainText("route:");
-    // a gate without a world check is an error
-    const repro = page.getByTestId("builder-gate-repro");
-    await repro.getByLabel("remove check").click();
-    await expect(page.getByTestId("builder-problem-repro")).toContainText("A gate must check something in the world");
-    await expect(page.getByTestId("start-swarm")).toBeDisabled();
-  });
-
-  test("the lead's draft: each gate is accepted by hand, and it comes with no questions", async ({ page }) => {
-    await prep(page);
-    await page.goto("/#/govern/swarm/new");
-    await page.getByTestId("source-lead").click();
-    await expect(page.getByTestId("lead-note")).toContainText("never sees the questions");
-    await page.getByTestId("check-route").click();
-    await expect(page.getByTestId("start-swarm")).toBeDisabled();
-    for (const id of ["repro", "test", "fix", "green", "review"]) await page.getByTestId(`accept-${id}`).click();
-    await expect(page.getByTestId("start-swarm")).toBeEnabled();
-  });
-
-  test("a question that the task shows is refused", async ({ page }) => {
-    await prep(page);
-    await page.goto("/#/govern/swarm/new");
-    await page.getByTestId("builder-task").fill("Login times out. Which file times out the login?");
-    await page.getByTestId("check-route").click();
-    await expect(page.getByTestId("builder-problem-repro")).toContainText("the agents can see it");
-  });
-
-  test("a phone starts from a template and edits no gates", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await prep(page);
-    await page.goto("/#/govern/swarm/new");
-    await expect(page.getByTestId("builder-phone")).toContainText("Gates are edited on a large screen");
-    await expect(page.getByTestId("route-builder")).toHaveCount(0);
-  });
-});
-
 test("the Inbox: a swarm's decisions show once an example was opened; the lead's proposal says it read outside content", async ({ page }) => {
   await prep(page);
   await page.goto("/#/inbox");
