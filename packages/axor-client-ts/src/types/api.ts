@@ -1198,13 +1198,31 @@ export interface FactoryIssue {
   agents?: number;
   /** who a lead started, and what each may use and took (axor-wrap's agents/lead_run) */
   tree?: FactoryNode[];
+  composition?: ComposedView | null;
 }
 export interface FactoryNode {
   id: string; parent: string; kind: "root" | "parent" | "leaf" | "neighbour"; name: string; does: string; paths: string[];
-  state: "running" | "checking" | "merged" | "refused" | "failed" | "stopped" | "empty" | "asks";
-  agents: number; starts: number; tokens: number; used: number; at: number; ended: number; why: string;
-  /** what runs it, where its lead had a choice */
-  runs?: string;
+  /** said: it only read, and told its lead what it found */
+  state: "running" | "checking" | "merged" | "refused" | "failed" | "stopped" | "empty" | "asks" | "said";
+  /** itself, and on a colleague's computer those set aside for it to start there */
+  agents: number; tokens: number; used: number; at: number; ended: number; why: string;
+  runs?: string; lane?: string;
+  /** "self" is the computer the lead runs on */
+  host?: string;
+}
+/** One lane of a swarm that an agent leads, as it is in force. */
+export interface ComposedLane {
+  name: string; template: string; runs: string; model: string; cap: number; tokens: number; hosts: string[]; paths: string[];
+  /** the lanes its agents may start others in */
+  into: string[]; reads: boolean; held: boolean; live?: number; used?: number;
+  /** as signed, in %: of the agents at once and of the tokens; and how many it has at least */
+  share?: number; part?: number; min?: number;
+}
+export interface ComposedView {
+  agents: number; spawns_total: number; run_tokens: number; lanes: ComposedLane[];
+  live?: number; starts?: number; used?: number;
+  /** what its lead asked for last, and what the lanes said to it */
+  decided?: { at: number; kind: string; lane: string; who: string; host: string; why: string }[];
 }
 export interface FactoryPast {
   issue: number; title: string; way: FactoryMode; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
@@ -1977,6 +1995,8 @@ export interface SwarmView {
   /** what its agents took, without cache reads; a limit of 0 is none, and at one nothing new begins */
   tokens?: { hour: number; total: number; limits?: { hour: number; total: number }; reached?: "" | "hour" | "total" };
   lanes: Record<string, SwarmLane>;
+  /** of one that an agent leads: whom it may start */
+  composition?: ComposedView;
   slots: SwarmSlot[];
   hosts: SwarmHost[];
   /** orders waiting for the client's signer */
@@ -2004,12 +2024,26 @@ export interface SwarmSpecBody {
     receive_lanes?: string[] }>;
 }
 
+/** What a lane's agents run (core RUNTIME_PROVIDERS says what goes together). */
+export interface AgentTemplate { runtime: string; provider: string; model?: string; account_class?: "subscription" | "api" }
+/** A lane that a swarm's lead starts agents in: share and tokens are ceilings, in % of the whole's. */
+export interface LaneSpec {
+  template: string; share: number | string; tokens: number | string; min?: number; paths?: string[]; hosts?: string[];
+  spawn?: boolean; spawn_into?: string[]; max_depth?: number; pool?: string;
+}
+/** The spec of a swarm that an agent leads (core kernel/composition.py): the lead says what is done and in which lane, these say who and where. */
+export interface CompositionBody {
+  agents: number; spawns_total?: number | "auto"; run_tokens: number; lead: string; review?: string;
+  templates: Record<string, AgentTemplate>; lanes: Record<string, LaneSpec>; assign?: { paths: string[]; lane: string }[];
+  pools?: string[]; peers?: SwarmSpecBody["peers"]; egress?: unknown;
+}
+
 export type SwarmAsk =
-  | { kind: "spec"; spec: SwarmSpecBody }
+  | { kind: "spec"; spec: SwarmSpecBody | CompositionBody }
   | { kind: "command"; action: string; selector: Record<string, string>;
-      params?: Record<string, number> }
+      params?: Record<string, number | string[]> }
   /** Start: the swarm works on a program of its own, on the computer whose Keys signs it. */
-  | { kind: "launch"; spec: SwarmSpecBody; checkout: string; check: string; slots?: number;
+  | { kind: "launch"; spec: SwarmSpecBody | CompositionBody; checkout: string; check: string; slots?: number;
       program: { feature: string; repo: string; workstreams: Record<string, string[]>;
         /** Workstream -> the ones merged before it starts. */
         after?: Record<string, string[]>;
@@ -2064,5 +2098,7 @@ export interface ProgramView {
   finish?: { state: "checking" | "opened" | "refused" | "merged" | "closed" | "waits"; at: number; head: string; url: string; why: string } | null;
   /** Who its lead started, and which of them its owner has stopped. */
   tree?: FactoryNode[];
+  /** Its lanes, and who runs in them now. */
+  composition?: ComposedView | null;
   prune?: string[];
 }

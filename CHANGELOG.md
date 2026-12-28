@@ -11,16 +11,22 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **A colleague's computer is added in the console.** New swarm → Computers → "Add a colleague's computer": pick it, and the request waits in their Inbox. They choose how many agents at once, and which, and say yes on their computer; then you say yes on yours. Each computer shows in its own words what the yes does and signs with its own keys. The form lists the computers of a repository, says which are connected, and gives pieces only to the ticked ones. Either of the two ends it there. Needs the next axor-wrap on both.
 - **No VPN and no open port between them.** The two computers talk through the Control Plane, sealed for each other: it sees which talk, when and how much, and not what. It holds what is on its way in memory, so run one `axor-backend` process, as before.
-- **Claude Code and Codex in one swarm.** Tick both, each with its model, and say which leads. The lead gives each piece to one of them; if it matters which, say so in the task. The tree shows who runs on what. The factory's settings have the same.
+- **Claude Code and Codex in one swarm.** Tick both, each with its model, and say which leads. The factory's settings have the same.
+- **Lanes: you say who works, where, how many and for how many tokens; the lead only says what is done.** New swarm shows the lanes that come of what you ticked, each with its number of agents, its tokens and its computers. "Change the lanes" opens the rest: a model for each lane, the files its agents may write, the order of computers, which lanes start others, and files that only one lane may have. The lead puts a piece in a lane and cannot change what the lane is, whatever a task or a file tells it. Needs the next axor-core and axor-wrap.
+- **Who works in which lane is on the page of the work**, with the tokens each lane took and what the lead asked for and did not get. The tree names each agent's lane and computer.
+- **A swarm at work can be changed.** Its agents and controls lowers, holds or stops the whole or one lane; "Change" makes a new version, which may also raise and add. The work goes on.
+- **Tokens in all** for a new swarm: 500,000 for each agent at once unless you say otherwise.
 
 ### Changed
 
+- **The factory's settings start with a ceiling of 5 million tokens an issue.** A swarm needs one, 0.1 million or more: settings without it are not saved while a swarm is among the ways.
+- **The spec of a swarm that no agent leads is changed as JSON.** The page with clicks edits lanes of the new kind.
 - **A colleague's computer, and the factory's swarm, may have up to 64 agents at once**, as a swarm of your own. It was 20.
 - **New swarm asks less.** What to build, the repository, the check, who works on it, on whose computers. There is no "How it is worked on" any more: one agent always leads.
 
 ### Removed
 
-- **Parts named by hand, questions to their authors, and "Suggest checks and questions".** The lead cuts the work. Hidden checks stay, under More. A running swarm's lanes are changed on its own page as before.
+- **Parts named by hand, questions to their authors, and "Suggest checks and questions".** The lead cuts the work. Hidden checks stay, under More.
 
 ## 0.7.149 — 2026-12-28
 

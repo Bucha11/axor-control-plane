@@ -16,6 +16,7 @@ import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
+import { Composed } from "../components/Lanes";
 import { LeadTree } from "../components/LeadTree";
 import { ResetName } from "../components/ResetName";
 import { SignOnLaptop } from "../components/SignOnLaptop";
@@ -251,6 +252,7 @@ export function ProgramLive({ program }: { program: string }) {
         <Parts v={v} program={program} />
         {!!v.tree?.length && <><SectionHead style={{ marginTop: 22 }}>Who works on it</SectionHead>
           <LeadTree nodes={v.tree} live={v.stopped_at == null && !idle(v)} onStop={prune} ends={(node) => (v.prune ?? []).includes(node)} /></>}
+        {v.composition && <><SectionHead style={{ marginTop: 22 }}>Lanes</SectionHead><Composed c={v.composition} live={v.stopped_at == null && !idle(v)} /></>}
         <details data-testid="program-more" style={{ marginTop: 18, fontSize: 14, color: C.mut }}>
           <summary style={{ cursor: "pointer", padding: "6px 4px" }}>Details</summary>
           <dl style={{ ...rowsCard, margin: "8px 0 0", padding: "12px 16px", display: "grid",

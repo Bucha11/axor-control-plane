@@ -57,10 +57,10 @@ and not started by any host yet.
 
 ## 4. The console
 
-- **Swarm builder** (`#/govern/swarm/build`): lanes and variants by clicks,
-  the template, pools, the whole document as JSON. It checks with the rules of
-  core's parser. With work given, Start signs the swarm and its program in one
-  go: the feature, each workstream's files, what waits for what, the check.
+- **New swarm** (`#/govern/swarm/build`): a swarm that an agent leads, with its
+  work, its lanes and its computers (`lead-tree-v0.1.md` §4 and §10). Start signs
+  the swarm and its program in one go. The spec of any other swarm is changed as
+  JSON, and the plane reads it with core's parser.
 - **Live swarm**: lanes, declared against live; each slot's attempt and what
   holds it; hosts and free places; the signer's refusals; gate results; tokens
   against their limits.

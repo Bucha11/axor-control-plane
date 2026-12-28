@@ -322,6 +322,60 @@ async def test_start_asks_keys_to_launch_a_single_swarm_program(client: httpx.As
             == 400, bad
 
 
+LED = {"kind": "spec", "swarm": "bot", "seq": 1, "pools": ["laptop"],
+       "agents": 8, "run_tokens": 4_000_000, "lead": "lead@1", "review": "review",
+       "templates": {"lead@1": {"runtime": "claude-code", "provider": "anthropic"},
+                     "codex@1": {"runtime": "codex", "provider": "openai", "model": "g"}},
+       "lanes": {"codex": {"template": "codex@1", "share": 50, "tokens": 60,
+                           "hosts": ["self", "bob"]},
+                 "review": {"template": "lead@1", "share": 10, "min": 1, "tokens": 15}}}
+
+
+async def test_the_lanes_of_a_swarm_that_an_agent_leads(client: httpx.AsyncClient) -> None:
+    """Shown as they are in force; a command only lowers them, a version may raise."""
+    c, url = client, "/v1/swarms/bot"
+    launch = {"kind": "launch", "spec": LED, "checkout": "/home/ada/app", "check": "pytest -q",
+              "program": {"feature": "SSO", "repo": "acme/app", "workstreams": {"work": ["**"]}}}
+    assert (await c.post(f"{url}/requests", json=launch)).status_code == 200
+    [q] = (await c.get(url)).json()["requests"]
+    assert q["slots"] == 1 and q["spec"]["lanes"] == LED["lanes"]
+    none = {**LED["lanes"], "review": {"template": "lead@1", "share": 10, "tokens": 15}}
+    r = await c.post(f"{url}/requests", json={**launch, "spec": {**LED, "lanes": none}})
+    assert r.status_code == 400 and "10% of 8 agents is none" in r.text
+
+    async def lanes() -> dict:
+        got = (await c.get(url)).json()["composition"]
+        return {x["name"]: (x["cap"], x["tokens"], x["held"]) for x in got["lanes"]}
+
+    assert (await c.post(f"{url}/spec", json=env(LED))).status_code == 204
+    assert await lanes() == {"codex": (4, 2_400_000, False), "review": (1, 600_000, False)}
+    shown = (await c.get(url)).json()["composition"]
+    assert (shown["agents"], shown["spawns_total"], shown["run_tokens"]) == (8, 48, 4_000_000)
+    codex = shown["lanes"][0]
+    assert (codex["runs"], codex["model"], codex["hosts"]) == ("codex", "g", ["self", "bob"])
+    assert [x["reads"] for x in shown["lanes"]] == [False, True]
+
+    async def ask(action: str, selector: dict, params: dict) -> int:
+        cmd = {"kind": "command", "action": action, "selector": selector, "params": params}
+        return (await c.post(f"{url}/requests", json=cmd)).status_code
+
+    assert await ask("scale_down", {"lane": "codex"}, {"share": 25}) == 200
+    assert await ask("scale_down", {"lane": "codex"}, {"share": 75}) == 400       # only down
+    assert await ask("throttle", {}, {"run_tokens": 2_000_000}) == 200
+    for n, (action, selector, params) in enumerate((
+            ("scale_down", {"lane": "codex"}, {"share": 25}),
+            ("throttle", {}, {"run_tokens": 2_000_000}),
+            ("pause", {"lane": "review"}, {}))):
+        cmd = {"kind": "command", "swarm": "bot", "spec_seq": 1, "doc_id": f"c{n}",
+               "action": action, "selector": selector, "params": params}
+        assert (await c.post(f"{url}/commands", json=env(cmd))).status_code == 204
+    assert await lanes() == {"codex": (2, 1_200_000, False), "review": (1, 300_000, True)}
+    codex = {**LED["lanes"]["codex"], "share": 75}
+    more = {**LED, "seq": 2, "lanes": {**LED["lanes"], "codex": codex}}
+    assert (await c.post(f"{url}/spec", json=env(more))).status_code == 204
+    assert await lanes() == {"codex": (6, 2_400_000, False), "review": (1, 600_000, False)}
+
+
 async def test_a_repository_s_issues_are_handed_to_the_factory(client: httpx.AsyncClient) -> None:
     c, url = client, "/v1/swarms/factory-app/requests"
     take = {"kind": "factory", "on": True, "repo": "acme/app", "checkout": "/home/ada/app",

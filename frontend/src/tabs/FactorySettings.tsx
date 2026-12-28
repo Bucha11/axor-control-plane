@@ -12,13 +12,14 @@ export const DEFAULTS: S = {
   label: "axor:ready", who: [], mode: "auto", ways: ["single", "tree", "swarm"], agents: 0,
   agent: { runtime: "claude-code", model: "" }, others: [], reviewer: { runtime: "claude-code", model: "" }, planner: { model: "" },
   approve: "never", base: "", draft: false, ci: true, comments: true, checkpoints: "ask",
-  at_once: 2, rounds: 4, tokens_issue: 0, tokens_day: 0, hours: null, notes: "",
+  at_once: 2, rounds: 4, tokens_issue: 5_000_000, tokens_day: 0, hours: null, notes: "",
 };
 export const WAYS: [FactoryMode, string, string][] = [
   ["auto", "It decides", "An agent reads the issue and the code first and picks one of the ways below."],
   ["single", "One agent", "Typos and small, clear changes. The cheapest."],
   ["tree", "Tree", "One agent plans, builds, reviews its own change and mends it."],
-  ["swarm", "Swarm", "One agent leads: it cuts the work, starts others, here or on a colleague's computer you added, and tells them what it learns. Another reviews the whole. For big issues, or where a mistake is dear."]];
+  ["swarm", "Swarm", "One agent leads: it cuts the work, starts others, here or on a colleague's computer you added, and tells them what it learns. Another reviews the whole. It needs a ceiling of tokens. For big issues, or where a mistake is dear."]];
+const LEAST = 100_000;        // tokens a swarm is signed (axor-wrap's factory_settings.LEAST)
 const ALL: FactoryWay[] = ["single", "tree", "swarm"];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -95,6 +96,7 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
   const auto = s.mode === "auto", other = s.agent.runtime === "codex" ? "claude-code" : "codex";
   const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository"
     : !WAYS.some(([m]) => m === s.mode) ? "choose how an issue is worked on"
+    : s.tokens_issue < LEAST && (s.mode === "swarm" || (auto && s.ways.includes("swarm"))) ? "a swarm needs a ceiling: tokens an issue, 0.1 million or more, under Limits"
     : !s.label.trim() ? "name the label" : s.hours && (!s.hours.days.length || s.hours.from === s.hours.to) ? "the hours hold no time" : null;
   return (
     <div data-testid="factory-settings">
@@ -109,7 +111,7 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
 
       <Section testId="factory-sec-agents" title="Agents" now={`${s.agent.runtime}${s.agent.model ? ` ${s.agent.model}` : ""} writes, ${s.reviewer.runtime}${s.reviewer.model ? ` ${s.reviewer.model}` : ""} reviews`}>
         <Agent label="Writes" value={s.agent} onChange={(agent) => set({ agent, ...(agent.runtime === other ? { others: [] } : {}) })} />
-        <Tick testId="factory-other" label={`${other === "codex" ? "Codex" : "Claude Code"} too, in a swarm`} hint="The lead gives each piece to one of the two." on={!!s.others?.length}
+        <Tick testId="factory-other" label={`${other === "codex" ? "Codex" : "Claude Code"} too, in a swarm`} hint="Each a lane of its own: the lead says which piece goes to which." on={!!s.others?.length}
           onChange={(on) => set({ others: on ? [{ runtime: other, model: "" }] : [] })} />
         {!!s.others?.length && <input {...RAW} aria-label="the other: model" style={input} value={s.others[0].model} placeholder="its usual model"
           onChange={(e) => set({ others: [{ runtime: other, model: e.target.value.trim() }] })} />}

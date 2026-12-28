@@ -63,43 +63,115 @@ test("a live swarm: lanes, slots, a refused gate; a command goes to axor Keys", 
   await expect(page.getByTestId("swarm-reset")).toHaveCount(0);
 });
 
-test("a swarm's spec is changed by clicks and sent to axor Keys", async ({ page, request }) => {
+/** Lanes as the form makes them (@axor/client: lanes.usual). */
+const LED = { pools: ["laptop"], agents: 8, run_tokens: 4_000_000, lead: "lead@1", review: "review",
+  templates: { "lead@1": { runtime: "claude-code", provider: "anthropic" }, "review@1": { runtime: "claude-code", provider: "anthropic" },
+    "claude-code@1": { runtime: "claude-code", provider: "anthropic" }, "codex@1": { runtime: "codex", provider: "openai", model: "g" } },
+  lanes: { "claude-code": { template: "claude-code@1", share: 100, tokens: 30, paths: ["**"], hosts: ["self"] },
+    codex: { template: "codex@1", share: 30, tokens: 30, paths: ["api/**"], hosts: ["self", "bob"] },
+    review: { template: "review@1", share: 10, min: 1, tokens: 15, paths: ["**"], hosts: ["self"] } } };
+const node = { kind: "leaf", parent: "root", state: "running", paths: ["server/**"], agents: 1, tokens: 0, used: 1200, at: 1, ended: 0, why: "", lane: "codex", host: "self", runs: "codex" };
+const program = (id: string) => env({ kind: "program", org: "acme", doc_id: `program/${id}`, seq: 1, issued_at: 1, not_after: 2 ** 40,
+  namespace: `program/${id}`, scope: { program: id }, program: { id, feature: "SSO login", repo: "acme/app" },
+  route: { route_id: id, version: 1, gates: [{ id: "work", world: [{ kind: "tests_pass", args: { path: "work" } }] },
+    { id: "ship", after: ["work"], world: [{ kind: "approved_by", args: { who: "ada" } }] }] }, ceiling: {},
+  workstreams: { work: { paths: ["**"], gates: ["work"], members: ["ada"] } }, members: { ada: { operator: "ada", workstreams: ["work"] } } });
+
+test("the lanes of a swarm that an agent leads: who works in each, lowered by a command, raised by a new version", async ({ page, request }) => {
+  const swarm = uniqueNode("lanes").toLowerCase().replace(/[^a-z0-9._-]/g, "-"), base = `${BACKEND}/v1/swarms/${swarm}`;
+  await seedNode(request, uniqueNode("swarm-agent"));
+  await setConnection(page, { mode: "adapter" });
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop", repo_label: "", agents: ["claude-code", "codex"],
+    last_seen: "", online: true, yours: true, jobs: [], repos: [{ path: "/home/ada/app", label: "acme/app", skills: [],
+      neighbours: [{ name: "bob", operator: "bob", agents: 8, runs: [], online: true }, { name: "eve", operator: "eve", agents: 4, runs: [], online: true }] }] }] } }));
+  expect((await request.post(`${base}/spec`, { data: env({ kind: "spec", swarm, seq: 1, ...LED }) })).status()).toBe(204);
+  expect((await request.post(`${BACKEND}/v1/programs/${swarm}`, { data: program(swarm) })).status()).toBe(204);
+  const told = (name: string, live: number, used: number) => ({ name, template: "", runs: "", cap: 9, live, used, tokens: 9, hosts: [], paths: [], into: [], reads: false, held: false });
+  expect((await request.post(`${BACKEND}/v1/programs/${swarm}/report`, { data: { seq: 1, tree: [{ ...node, id: "root", parent: "", kind: "root", name: "root", does: "", lane: "" },
+    { ...node, id: "web", name: "web", does: "the server's side", host: "bob" }], composition: { agents: 8, live: 4, starts: 5, spawns_total: 48, used: 900_000, run_tokens: 4_000_000,
+    lanes: [told("claude-code", 1, 200_000), told("codex", 2, 500_000), told("review", 0, 0)],
+    decided: [{ at: 1, kind: "SPAWN_REFUSED", lane: "codex", who: "api--db", host: "", why: "2 of 2 agents work in it" }] } } })).status()).toBe(204);
+
+  await goHash(page, `govern/program/${swarm}`);
+  await expect(page.getByTestId("factory-node-web")).toContainText("lane codex · on bob");
+  await expect(page.getByTestId("lanes-all")).toContainText("4 of 8 agents at once");
+  await page.getByTestId("lanes-refused").locator("summary").click();
+  await expect(page.getByTestId("lanes-refused")).toContainText("api--db, codex: 2 of 2 agents work in it");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/program-lanes.png`, fullPage: true });
+  await page.getByTestId("program-more").locator("summary").first().click();
+  await page.getByTestId("program-agents").click();
+  const codex = page.getByTestId("lane-codex");
+  await expect(codex).toContainText("2 of 2 at work · 500k of 1.2M tokens · the lead's computer, then bob · api/**");
+  await expect(codex).toContainText("full");
+  await expect(page.getByTestId("lane-review")).toContainText("0 of 1 at work");
+
+  // down: a command, and nothing above what is signed
+  await page.getByTestId("swarm-command-open").click();
+  await page.getByTestId("swarm-action-lower").click();
+  await page.getByTestId("swarm-chip-lane-claude-code").click();
+  await page.getByTestId("swarm-lower-agents").fill("101");
+  await expect(page.getByTestId("swarm-command-send")).toBeDisabled();
+  await page.getByTestId("swarm-lower-agents").fill("50");
+  await page.getByTestId("swarm-lower-tokens").fill("20");
+  await expect(page.getByTestId("swarm-command-reach")).toContainText("Lane claude-code: up to 4 at once, 20% of tokens");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/swarm-lanes.png`, fullPage: true });
+  await page.getByTestId("swarm-command-send").click();
+  await expect(page.getByTestId("swarm-command-note")).toContainText("Sign it");
+  await expect(page.getByTestId("swarm-live-requests")).toContainText("lane=claude-code: down to 50% of the agents, at least 0");
+  await expect(page.getByTestId("swarm-live-requests")).toContainText("down to 20% of the tokens");
+  expect((await request.post(`${base}/commands`, { data: env({ kind: "command", swarm, spec_seq: 1, doc_id: "c1", action: "pause", selector: { lane: "codex" }, params: {} }) })).status()).toBe(204);
+  await expect(codex).toContainText("held");
+
+  // up: a new version; what a share comes to is said at once
+  await page.getByTestId("swarm-live-edit").click();
+  const review = page.getByTestId("lanes-edit-review");
+  await expect(page.getByTestId("lanes-cap-review")).toHaveText("up to 1 at once");
+  await review.getByLabel("review: at least").fill("0");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("10% of 8 agents is none");
+  await review.getByLabel("review: share of agents").fill("25");
+  await expect(page.getByTestId("lanes-cap-review")).toHaveText("up to 2 at once");
+  await page.getByTestId("lanes-edit-codex").getByLabel("codex: model").fill("h");
+  await page.getByTestId("lanes-edit-codex").getByRole("button", { name: "eve" }).click();
+  await page.getByTestId("lanes-edit-codex").getByLabel("lane name").fill("api");
+  await page.getByTestId("lanes-add-rule").click();
+  await page.getByTestId("lanes-rule-0").getByLabel("files").fill("migrations/**");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("once more before it signs");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/lanes-edit.png`, fullPage: true });
+  // the same as JSON, and back
+  await page.getByTestId("swarm-build-json").click();
+  await expect(page.getByTestId("swarm-build-json-text")).toHaveValue(/"codex@2"/);
+  await page.getByTestId("swarm-build-json").click();
+  await page.getByTestId("lanes-agents").fill("12");
+  await page.getByTestId("swarm-build-send").click();
+  await expect(page.getByTestId("swarm-build-sent")).toContainText(`axor-wrap keys sign ${swarm}`);
+  const { spec } = (await (await request.get(base)).json()).requests.slice(-1)[0];
+  expect(spec).toMatchObject({ agents: 12, lead: "lead@1", review: "review", assign: [{ paths: ["migrations/**"], lane: "claude-code" }],
+    templates: { "codex@2": { runtime: "codex", provider: "openai", model: "h" } },
+    lanes: { api: { template: "codex@2", hosts: ["self", "bob", "eve"], paths: ["api/**"] }, review: { share: 25 } } });
+  expect(spec.templates["codex@1"]).toBeUndefined();
+});
+
+test("a swarm that no agent leads is changed as JSON", async ({ page, request }) => {
   const swarm = uniqueNode("built").toLowerCase().replace(/[^a-z0-9._-]/g, "-");
   await seedNode(request, uniqueNode("swarm-agent"));
   await setConnection(page, { mode: "adapter" });
   expect((await request.post(`${BACKEND}/v1/swarms/${swarm}/spec`, { data: env({ kind: "spec", swarm, seq: 1, lanes: { answers: { replicas: { default: 5 } } },
     template: { id: "worker", version: "6" }, pools: ["laptop"], variants: { default: { runtime: "claude-code", provider: "anthropic" } } }) })).status()).toBe(204);
   await goHash(page, `govern/swarm/live/${swarm}/edit`);
-  await page.getByTestId("swarm-build-template").fill("worker");
-  await page.getByTestId("swarm-build-version").fill("7");
-  await page.getByTestId("swarm-build-pools").fill("laptops");
-  await page.getByTestId("swarm-build-add-lane").click();
-  const lane = page.getByTestId("swarm-build-lane-1");
-  await expect(page.getByTestId("swarm-build-problem")).toContainText("not a name");
-  await lane.getByLabel("lane name").fill("review");
-  await expect(page.getByTestId("swarm-build-send")).toBeEnabled();
-  // a lane field set in JSON survives the way back to the form
-  await page.getByTestId("swarm-build-json").click();
-  const text = page.getByTestId("swarm-build-json-text");
-  const spec = JSON.parse(await text.inputValue());
-  spec.lanes.review.open_prs = 3;
-  // a variant outside the runtime × provider matrix is refused before Keys (H2)
-  spec.variants = { default: { runtime: "codex", provider: "anthropic" } };
+  const text = page.getByTestId("swarm-build-json-text"), spec = JSON.parse(await text.inputValue());
+  await text.fill("{");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("does not parse");
+  spec.variants.default.runtime = "codex";            // the plane reads it as Keys will
   await text.fill(JSON.stringify(spec));
-  await page.getByTestId("swarm-build-json").click();
-  await expect(page.getByTestId("swarm-build-problem")).toContainText("codex cannot drive provider");
-  await page.getByTestId("swarm-build-json").click();
+  await page.getByTestId("swarm-build-send").click();
+  await expect(page.getByTestId("swarm-build-error")).toBeVisible();
   spec.variants.default.provider = "openai";
-  await page.getByTestId("swarm-build-json-text").fill(JSON.stringify(spec));
-  await page.getByTestId("swarm-build-json").click();
+  spec.lanes.answers.replicas.default = 3;
+  await text.fill(JSON.stringify(spec));
   await page.getByTestId("swarm-build-send").click();
   await expect(page.getByTestId("swarm-build-sent")).toContainText(`axor-wrap keys sign ${swarm}`);
-
   const v = await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json();
-  expect(v.spec_seq).toBe(1);
-  expect(v.requests[0].spec.lanes).toEqual({ answers: { replicas: { default: 5 } },
-    review: { replicas: { default: 1 }, open_prs: 3 } });
-  expect(v.requests[0].spec.variants).toEqual({ default: { runtime: "codex", provider: "openai" } });
+  expect(v.requests[0].spec).toMatchObject({ lanes: { answers: { replicas: { default: 3 } } }, variants: { default: { runtime: "codex" } } });
 });
 
 test("Start: a new swarm is given its work, Keys is asked, the work page stops it", async ({ page, request }) => {
@@ -129,7 +201,9 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   await expect(page.getByTestId("swarm-build-sent")).toContainText(`axor-wrap keys sign ${swarm}`);
   const v = await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json();
   expect(v.requests[0].kind).toBe("launch");
-  expect(v.requests[0].spec).toMatchObject({ template: { id: "lead" }, variants: { default: { runtime: "claude-code", provider: "anthropic" } } });
+  expect(v.requests[0].spec).toMatchObject({ agents: 8, run_tokens: 4_000_000, lead: "lead@1", review: "review",
+    lanes: { "claude-code": { share: 100, tokens: 60, hosts: ["self"] }, parts: { spawn_into: ["claude-code"], max_depth: 1 }, review: { min: 1 } } });
+  expect(v.requests[0].spec.template).toBeUndefined();
   expect(v.requests[0].program).toMatchObject({ workstreams: { work: ["**"] }, checks: { work: ["make api", "make ui"] } });
   expect(v.requests[0].neighbours).toBeUndefined();
 
@@ -182,7 +256,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   const board = `acme-bot-${id.slice(9, 30)}`.replace(/[^a-z0-9-]/g, "-"), now = Math.round(Date.now() / 1000);
   const issue = { title: "Fix the login", way: "tree", round: 1, program: id, pr: "", tokens: 120000, at: now - 600, back: 0, why: "", ci: "", gates: [], log: [] };
   const past = { round: 1, program: id, pr: "", at: now - 90000, ended: now - 600, result: "merged" };
-  const agent = { state: "running", agents: 1, starts: 0, tokens: 200000, used: 20000, at: now - 300, ended: 0, why: "" };
+  const agent = { state: "running", agents: 1, lane: "claude-code", host: "self", runs: "claude-code", tokens: 200000, used: 20000, at: now - 300, ended: 0, why: "" };
   const post = () => request.post(`${BACKEND}/v1/factory/${board}/report`, { data: { repo: "acme/bot", check: "pytest -q",
     settings: { mode: "tree", at_once: 2 }, off: false, error: "", held: "", today: 5000, days: {}, past: [
       { ...past, issue: 3, title: "An old one", way: "tree", tokens: 90000, back: 1, did: undefined },
@@ -195,8 +269,8 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
         log: [{ at: now - 60, what: "ci", why: "CI is red: test (3.10)" }, { at: now - 50, what: "round", why: "round 2" }] },
       { ...issue, issue: 14, title: "Three layers", stage: "plan", way: "swarm", round: 0, why: "The plan: several agents side by side." },
       { ...issue, issue: 15, title: "A new store", stage: "working", way: "swarm", agents: 3, tree: [
-        { ...agent, id: "root", parent: "", kind: "root", name: "root", does: "all", paths: ["**"], agents: 5, starts: 30, used: 90000 },
-        { ...agent, id: "api", parent: "root", kind: "parent", name: "api", does: "The store's interface", paths: ["store/**"], agents: 3, starts: 6 },
+        { ...agent, id: "root", parent: "", kind: "root", name: "root", does: "all", paths: ["**"], lane: "", used: 90000 },
+        { ...agent, id: "api", parent: "root", kind: "parent", name: "api", does: "The store's interface", paths: ["store/**"], lane: "parts" },
         { ...agent, id: "api--db", parent: "api", kind: "leaf", name: "db", does: "Its tables", paths: ["store/db.py"] },
         { ...agent, id: "docs", parent: "root", kind: "leaf", name: "docs", does: "Its page", paths: ["docs/**"], state: "refused", ended: now, why: "red: docs" }] }] } });
   expect((await post()).status()).toBe(200);
@@ -234,7 +308,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   // a lead's tree: who started whom, and a stop for one of them with all below it
   await goHash(page, "factory");
   await page.getByTestId("factory-issue-15").click();
-  await expect(page.getByTestId("factory-tree")).toContainText("up to 5 agents, 30 starts");
+  await expect(page.getByTestId("factory-tree")).toContainText("leads a part · lane parts");
   await expect(page.getByTestId("factory-node-docs")).toContainText("red: docs");
   await expect(page.getByTestId("factory-prune-docs")).toHaveCount(0);
   await page.getByTestId("factory-prune-api").click();
@@ -304,29 +378,32 @@ test("Start with Claude Code and Codex together: the tree is shown and one agent
   await page.getByTestId("swarm-build-most").fill("1");
   await expect(page.getByTestId("swarm-build-problem")).toContainText("2 to 64");
   await page.getByTestId("swarm-build-most").fill("6");
+  await page.getByTestId("swarm-build-tokens").fill("a lot");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("how many tokens");
+  await page.getByTestId("swarm-build-tokens").fill("2M");
+  await expect(page.getByTestId("lane-codex")).toContainText("up to 6 at once · 600k tokens · the lead's computer");
+  await expect(page.getByTestId("lanes-all")).toContainText("36 starts in all");
+  // the lanes by hand take the place of the ticks, and give way to them again
+  await page.getByTestId("swarm-build-lanes").click();
+  await expect(page.getByTestId("swarm-build-on-codex")).toHaveCount(0);
+  await page.getByTestId("lanes-edit-codex").getByLabel("codex: files").fill("api/**, docs/**");
   await page.getByTestId("swarm-build-more").locator("summary").first().click();
   await page.getByTestId("swarm-build-name").fill(swarm);
   await page.getByTestId("swarm-build-start").click();
   await expect(page.getByTestId("swarm-build-sent")).toContainText(`axor-wrap keys sign ${swarm}`);
   const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json()).requests;
-  expect(asked).toMatchObject({ kind: "launch", slots: 6, program: { feature: "SSO login", workstreams: { work: ["**"] } },
-    spec: { template: { id: "lead", version: "1" }, lanes: { work: { replicas: { default: 1 } } },
-      variants: { default: { runtime: "claude-code", provider: "anthropic" }, "other-1": { runtime: "codex", provider: "openai", model: "big" },
-        reviewer: { runtime: "codex", provider: "openai", model: "big" } } } });
+  expect(asked).toMatchObject({ kind: "launch", program: { feature: "SSO login", workstreams: { work: ["**"] } },
+    spec: { agents: 6, run_tokens: 2_000_000, lead: "lead@1", templates: { "lead@1": { runtime: "claude-code" }, "review@1": { runtime: "codex", model: "big" }, "codex@1": { provider: "openai", model: "big" } },
+      lanes: { "claude-code": { tokens: 30, paths: ["**"] }, codex: { tokens: 30, paths: ["api/**", "docs/**"] }, parts: { spawn_into: ["claude-code", "codex"] } } } });
 
-  expect((await request.post(`${BACKEND}/v1/programs/${swarm}`, { data: env({
-    kind: "program", org: "acme", doc_id: `program/${swarm}`, seq: 1, issued_at: 1, not_after: 2 ** 40,
-    namespace: `program/${swarm}`, scope: { program: swarm }, program: { id: swarm, feature: "SSO login", repo: "acme/app" },
-    route: { route_id: swarm, version: 1, gates: [{ id: "work", world: [{ kind: "tests_pass", args: { path: "work" } }] },
-      { id: "ship", after: ["work"], world: [{ kind: "approved_by", args: { who: "ada" } }] }] }, ceiling: {},
-    workstreams: { work: { paths: ["**"], gates: ["work"], members: ["ada"] } },
-    members: { ada: { operator: "ada", workstreams: ["work"] } } }) })).status()).toBe(204);
-  const node = { kind: "leaf", parent: "root", state: "running", paths: ["server/**"], agents: 1, starts: 0, tokens: 0, used: 1200, at: 1, ended: 0, why: "" };
+  // started again it is as it was: here with its lanes changed by hand
+  expect((await request.post(`${BACKEND}/v1/swarms/${swarm}/spec`, { data: env({ kind: "spec", swarm, seq: 1, ...asked.spec }) })).status()).toBe(204);
+  expect((await request.post(`${BACKEND}/v1/programs/${swarm}`, { data: program(swarm) })).status()).toBe(204);
   expect((await request.post(`${BACKEND}/v1/programs/${swarm}/report`, { data: { seq: 1, tree: [
-    { ...node, id: "root", parent: "", kind: "root", name: "root", does: "" }, { ...node, id: "api", name: "api", does: "the server's side", runs: "codex" }] } })).status()).toBe(204);
+    { ...node, id: "root", parent: "", kind: "root", name: "root", does: "" }, { ...node, id: "api", name: "api", does: "the server's side" }] } })).status()).toBe(204);
   await page.getByTestId("swarm-build-open-program").click();
   await expect(page.getByTestId("factory-node-api")).toContainText("the server's side");
-  await expect(page.getByTestId("factory-node-api")).toContainText("Codex");
+  await expect(page.getByTestId("factory-node-api")).toContainText("lane codex");
   await page.getByTestId("factory-prune-api").click();
   await expect(page.getByTestId("factory-prune-api")).toHaveText("Stopping");
   expect((await (await request.get(`${BACKEND}/v1/programs/${swarm}`)).json()).prune).toEqual(["api"]);
@@ -337,6 +414,10 @@ test("Start with Claude Code and Codex together: the tree is shown and one agent
   await expect(page.getByTestId("factory-node-api")).toContainText("the server's side");
   await page.getByTestId("section-tab-sessions").click();
   await expect(page.getByTestId(`program-row-${swarm}`)).toHaveCount(0);
+  await goHash(page, `govern/swarm/build/${swarm}`);
+  await expect(page.getByTestId("lanes-edit-codex").getByLabel("codex: files")).toHaveValue("api/**, docs/**");
+  await page.getByTestId("swarm-build-lanes").click();
+  await expect(page.getByTestId("swarm-build-on-codex")).toBeVisible();
   if (process.env.SHOT) {
     await goHash(page, "swarms");
     await expect(page.getByTestId("factory-node-api")).toBeVisible();
@@ -412,5 +493,5 @@ test("New swarm: a colleague's computer is asked for, said yes to, ticked and re
   await page.getByTestId("swarm-build-start").click();
   await expect(page.getByTestId("swarm-build-sent")).toBeVisible();
   const [sent] = (await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json()).requests;
-  expect(sent.neighbours).toEqual(["bob"]);
+  expect(sent.spec.lanes).toMatchObject({ codex: { hosts: ["self", "bob"] }, parts: { hosts: ["self", "bob"] }, review: { hosts: ["self"] } });
 });

@@ -10,6 +10,7 @@ import { errorWords } from "../refusal";
 import { navigate } from "../router";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
+import { Composed } from "../components/Lanes";
 import { LeadTree, amount, lasted, since } from "../components/LeadTree";
 import { SignOnLaptop } from "../components/SignOnLaptop";
 import { BackLink } from "./ProgramLive";
@@ -244,6 +245,7 @@ function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
         </div></>}
       {!!i.tree?.length && <><SectionHead style={{ marginTop: 22 }}>Who works on it</SectionHead><LeadTree nodes={i.tree} live={i.stage === "working"} onStop={(node) => prune(i.issue, node)}
         ends={(node) => b.asked.some((x) => x.issue === i.issue && (x.act === "stop" || x.node === node))} /></>}
+      {i.composition && <><SectionHead style={{ marginTop: 22 }}>Lanes</SectionHead><Composed c={i.composition} live={i.stage === "working"} /></>}
       <SectionHead style={{ marginTop: 22 }}>What happened</SectionHead>
       <ol data-testid="factory-log" style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {[...i.log].reverse().map((e, n) => (

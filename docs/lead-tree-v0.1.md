@@ -5,12 +5,19 @@ One agent leads the whole task while it is worked on: it starts agents, sends
 them what they need to know, stops them and takes in what they made. A part that
 is itself too large goes to a parent, an agent that leads agents of its own.
 
+The lead decides **what** is done: the pieces, their files, their order, and
+the lane each goes to. Code decides **who and where**: the model, the computer
+and the tokens come from the lanes the operator signed (§4). Nothing the lead
+reads, an issue, a file or an agent's words, can change them.
+
 For large swarms the rule of `spec-v2-multiagent.md` §4f stands: controllers,
 not lead agents.
 
-Code: axor-wrap, `agents/share.py` (what each may), `agents/lead_run.py` (the
+Code: axor-core, `kernel/composition.py` (the lanes, and the one function that
+admits an agent). axor-wrap, `agents/share.py` (what each may, and the signer), `agents/lead_run.py` (the
 keeper), `agents/lead_files.py` (its files), `agents/context_mcp.py` (the lead's tools), `agents/factory.py` (the
-mode). Console: the tree on an issue's page.
+mode). Console: `components/Lanes.tsx`, `components/LeadTree.tsx`, and
+`lanes.ts` of `@axor/client`.
 
 ## 1. Why somebody leads
 
@@ -35,7 +42,8 @@ operator's key ── signs ──► the root's share
           │     │     ├── leaf
           │     │     └── leaf
           │     └── neighbour      a part done by another computer's swarm
-          ├── signer             checks what a lead asks, signs a share or refuses
+          ├── admission          the lanes against who runs: yes, on which computer, or no
+          ├── signer             asks the same again of what was signed, signs a share or refuses
           └── gates              one per lead: what passes goes into its branch
 ```
 
@@ -46,7 +54,7 @@ code, no command that merges, and no way to start an agent but to ask the
 keeper.
 
 The whole tree runs inside one slot of one ordinary signed program with one
-workstream (`template: lead@1`). So everything above it stays what it was: the
+workstream. So everything above it stays what it was: the
 program's signature, the slot's lease, Stop, the program's gate, the last
 checks, the pull request, a red CI that comes back as another round.
 
@@ -56,78 +64,113 @@ Tools of the lead's `axor_context` server. `collect` and `finish` wait, the othe
 
 | Tool | What it asks |
 |---|---|
-| `start_agent(name, does, paths, …)` | An agent for a piece. `leads: true`: a parent. `where`: a neighbour. `agents`, `starts`, `tokens`, `minutes`, `neighbours`: its share; left out, the keeper gives a fair part, and all the neighbours. `runs`: Claude Code or Codex, where the owner ticked both; left out, the one that leads. The name of a piece that ended goes on from what that one left. |
+| `start_agent(name, task, lane, paths)` | An agent for a piece, in one of the lanes this lead may use. There is no field for a model, a computer, a budget or a number: a call with one is refused before anything reads it. The name of a piece that ended goes on from what that one left. |
 | `send_context(name, text)` | Something a running agent should know. It hears it with its next tool call. It also answers the agent's question. |
 | `stop_agent(name, why)` | The agent ends, with all it started. What it did is kept. |
 | `collect()` | Waits until something came: a result, a question, a word from above. Up to nine minutes, then "nothing came yet". |
 | `finish(summary, outputs)` | The part is done. The keeper checks it (§6) and says what is missing, or ends the session. With `question` instead: it cannot go on without an answer from above, the root's from the person. |
 
-Each answer carries the state of the tree and what is left of the share.
+Each answer carries the state of the tree and, lane by lane, how many work in
+it, how many may, and what is left of its tokens.
 What agents, and the tree, say to a lead is marked as outside text.
 
 A leaf has none of these, and its CLI's own tools for starting agents are off.
 It has `ask_lead` and `need_help` (§6.1 of the fleet document); here they reach
 the live lead, which answers with `send_context`.
 
-## 4. Shares
+## 4. Lanes
 
-What a node may use is a signed document, its **share**.
+A swarm's signed spec says whom its lead may start. In the console the lanes
+come of a few ticks and can be changed one by one.
 
-| Field | Meaning |
-|---|---|
-| `paths` | Files that may change below it. |
-| `agents` | Agents at once, the lead itself counted. |
-| `starts` | Starts altogether. |
-| `tokens` | Tokens altogether, without cache reads. 0: the share above has no ceiling either. |
-| `levels` | Levels that may stand below on this computer: root 2, parent 1, leaf 0. This is the right to pass on; without it nothing is passed on. |
-| `neighbours` | The other computers a piece may be given to, by name. Of a piece that goes to one, that one. |
-| `not_after` | When it ends. |
-| `to` | The public key that may sign shares cut from this one. Empty for a leaf. |
-| `of` | Digest of the share it is cut from. |
-| `program`, `node`, `v`, `issued_at` | What it is for. |
+```yaml
+agents: 20                # at once, the lead counted; 2 to 64
+spawns_total: auto        # max(12, 6 × agents)
+run_tokens: 3000000       # required: there is no "unlimited"
+lead: claude-lead@1       # what the lead itself runs
+review: reviewer          # the lane whose agents only read; one of them reviews the whole
+templates:                # name@version → what runs
+  claude-lead@1:  {runtime: claude-code, provider: anthropic}
+  claude-coder@3: {runtime: claude-code, provider: anthropic, model: …}
+  codex-coder@2:  {runtime: codex, provider: openai}
+  reviewer@2:     {runtime: codex, provider: openai}
+lanes:
+  builder-claude: {template: claude-coder@3, share: 70%, tokens: 50%}
+  builder-codex:  {template: codex-coder@2, share: 30%, tokens: 25%, paths: ["api/**"], hosts: [self, bob]}
+  reviewer:       {template: reviewer@2, share: 10%, min: 1, tokens: 10%}
+  helper:         {template: claude-lead@1, share: 10%, tokens: 10%, max_depth: 1, spawn_into: [builder-claude, builder-codex]}
+assign:                   # the operator's rules beat the lead's choice
+  - {paths: ["migrations/**"], lane: builder-claude}
+```
 
-**The root's share** is a `grant` statement signed by the operator's key when
-the factory starts the issue, under the signature that turned the repository
-on. Its numbers come from the signed settings, never from the issue. The kernel
-already lets an operator, and nobody else, sign a `grant`; no released version
-reads one, so an older machine ignores it.
+| Field of a lane | Meaning | Left out |
+|---|---|---|
+| `template` | What its agents run. | required |
+| `share` | Agents at once, a ceiling in % of `agents`. All shares may come to more than 100. | required |
+| `min` | The ceiling is at least this when the share rounds to less. | 0 |
+| `tokens` | A ceiling in % of `run_tokens`. All lanes together: 100 at most. What they leave is the lead's own. | required |
+| `paths` | What its agents may write. | `["**"]` |
+| `hosts` | Computers, the first with room first. `self` is the lead's. | `[self]` |
+| `spawn_into`, `max_depth` | Its agents lead a part: the lanes they may start others in, and how many levels deep (1 to 3). They write nothing. | nobody |
+| `pool` | Lanes with the same word lend each other the places they do not use. | none |
 
-**A cut share** is signed with the key named in `to` of the share above. The
-keeper makes those keys, one a lead, and no agent sees them.
+Agents at once in a lane are `min(agents, max(min, floor(share × agents)))`. A
+lane that comes to nobody is an error of the spec: 10% of 8 agents is none, and
+the form says so while it is typed.
 
-A cut is refused, with the reason told to the lead, unless all of this holds
-(what the keeper checks; whoever reads a chain of shares checks 1 to 3, 8 and
-9 again, and that no number is larger than above):
+**One function admits an agent**: `admit_spawn(state, request, composition)`.
+It is pure, and the first check that fails is the answer:
 
-1. The share above holds: its chain of signatures reaches the operator, no
-   link is past its end, and each names the digest of the one before.
-2. `levels` is lower than above, and above is at least 1.
-3. Every path is inside the paths above. What code cannot prove inside counts as outside.
-4. No path could name a file of a sibling that still runs.
-5. The shares of all who run, and the lead itself, are together at most `agents`.
-6. What was started before, this one and what it may start are at most `starts`.
-7. What the lead took, what its ended children took and the shares of the
-   running ones leave at least `tokens`.
-8. It ends no later than the share above.
-9. Its neighbours are some of those above.
+1. The lane exists, the one who asks may start in it, and it is not held.
+2. A rule of `assign` names no other lane for these files.
+3. The lane has a free place, the whole has one, and starts are left.
+4. The files are in the lane's and in the parent's, and nobody at work has them.
+5. The lane, and the whole, have tokens to set aside.
+6. One of the lane's computers has room and runs the template.
 
-**What is left comes back.** When a child ends, only what it really took stays
-taken. The rest is the parent's again.
+**It is asked three times.** The keeper asks it when the lead asks. The signer
+asks it again, of a state it reads from the signed shares, so a keeper that was
+got round starts nobody (§9). And `composition.replay` asks it of the trace:
+`~/.axor/leads/<program>.tree/trace.jsonl` holds every `SPAWN_ADMITTED`,
+`SPAWN_REFUSED`, `LANE_CAP_REACHED` and `LANE_TOKENS_EXHAUSTED` with what it
+was decided from. The page shows the last refusals.
 
-**A share holds while it is used**, not only when it is cut. The keeper reads
-what each agent took every 20 seconds. A subtree over its tokens or its time is
-stopped, its work kept, and the lead above is told.
+**Tokens.** What a new agent gets is set aside out of its lane, and what it did
+not take comes back when it ends. The keeper reads what each took every 20
+seconds, without cache reads. One over its part gets more while its lane has
+any; a lane with none left has its agents ended, their work kept, and the
+others go on. A colleague's computer counts and ends its own the same way and
+reports what they took. So a lane can go over by what is taken in 20 seconds.
+Not counted: the planner that writes the checkpoints before the lead starts.
+A ceiling in money is set at the provider, by whoever owns the account.
 
-An unknown version or an unknown field makes a share invalid. A machine that
-does not know shares never gets one: the mode's settings are refused there by
-name ("ways are some of single, tree, swarm").
+**Changing a swarm at work.** A command only lowers: `agents`, `spawns_total`,
+`run_tokens` of the whole; `share`, `min`, `tokens` of a lane, or takes
+computers or files from it. It can also hold a lane or end its agents. Anything
+more is a new version of the spec, which may add lanes too and ends the commands
+before it. Nobody is ended because a number went down: nobody new starts in that
+lane until it is under. A template keeps what it means: another model is the
+next `@version`.
+
+**Shares.** What each agent may use is a signed document, its share: its lane,
+computer, files, tokens and end, the digest of the share above, and for a
+parent the key it is cut with.
+
+- The root's share is a `grant` statement signed by the operator's key, and
+  carries the lanes. For the factory it is signed under the signature that
+  turned the repository on, from the signed settings, never from the issue.
+- A cut share is signed with the key named in `to` of the share above. The
+  keeper holds those keys, one a lead, and no agent sees them.
+- A chain must reach the operator, no link past its end, each naming the digest
+  of the one before. It is read again before an agent starts and before its work
+  goes in, and held to the lanes in force then.
+- An unknown version or field makes a share invalid.
 
 ## 5. Levels
 
-Three: root, parents, leaves. `levels` in the root's share is 2 and only
-shrinks, so depth is bounded by the signature. A leaf cannot start anything.
-Where a parent gives a piece to a lead at a neighbour, a fourth level works
-there. That one is bounded by its owner's signature (§8).
+Root, parents, leaves. An agent may start others when its lane has
+`spawn_into`, and `max_depth` says how many levels may stand below it, 3 at
+most. The usual lanes have one lane of parents, whose agents start the writers.
 
 ## 6. Gates
 
@@ -172,13 +215,16 @@ On one computer an agent is started by the kernel's `spawn_child`, in its own
 runner, as every node of a tree is. The levels above are shares, not nested
 runners.
 
-A piece with `where` goes to a neighbour: a colleague's computer that was added
-on this one (below). One agent does it there, or, with `leads: true`, a lead
-with agents of its own (below). It is a task between swarms
+A piece goes to a neighbour, a colleague's computer that was added on this one
+(below), when its lane names it in `hosts` and it is the first there with room.
+The lead cannot ask for it. One agent does the piece there, or, from a lane with
+`spawn_into`, a lead with agents of its own (below). It is a task between swarms
 (`spec-v2-multiagent.md` §4c), so it has a lease and ends when we end. The task
 carries the piece and its paths. The share stays here: it bounds when we stop
 waiting and what our gate takes. The neighbour works under its own owner's
-signed limits. Its tokens are its owner's and are not counted here.
+signed limits as well: whichever is less holds. It is told what the lane set
+aside for the piece, ends the agent there when that is taken, and says what it
+took, which counts in the lane.
 
 **The code goes through the repository's `origin`**, which both computers have
 (`agents/exchange.py`):
@@ -202,23 +248,22 @@ our gate      ◄── refs/axor/share/<program>/<token>/made ◄── one com
 - Both owners need to be able to push to the repository. Their computers need
   not reach each other: what they say goes through the console, sealed (below).
 
-The root may give a piece away, and a parent may, when its share names the
-neighbour. A parent's piece begins from the parent's branch and comes back into
-it. Before a piece leaves, the keeper reads the name from the signed share.
+A parent's piece begins from the parent's branch and comes back into it. Before
+a piece leaves, the keeper reads the computer from the signed share.
 
-**A lead at the neighbour.** With `where` and `leads` a large piece is run there
-as a program of its own, by the same keeper (`lead_files.part`):
+**A lead at the neighbour.** A large piece is run there as a program of its own,
+by the same keeper (`lead_files.part`):
 
-- Its root share is signed there, with that owner's key. It has the piece's
-  files, at most as many agents as the owner gave when they joined, at most ten
-  hours, and one level below: its agents do the work and lead nobody. What we
-  ask for can only make it less.
+- What it may start there, lane by lane, is set aside here before it goes. Its
+  root share is signed there, with that owner's key: those lanes, at most as
+  many agents as the owner gave when they joined, at most ten hours, and one
+  level below: its agents do the work and lead nobody.
 - The host counts them. While a lead has three of four agents, one other piece
   runs beside it. A lead waits until two are free, and what came later does not
   pass it.
 - It merges what passes the check into a branch there, and gives back one commit
   like any neighbour. It is not reviewed there: our root looks at the whole.
-- Here it takes one agent's place and one start. Its tokens are its owner's.
+- Here its places and tokens are taken in its lanes until it is back.
 - It hears nothing from us before it is done, except that it is to stop. It may
   end with a question. Its work stays there for a week: the same name, started
   again with the answer, goes on from it. So does a computer that restarted.
@@ -285,37 +330,51 @@ another of its hosts, does not exist.
 
 | Attempt | What stops it |
 |---|---|
-| An issue tells the lead to start fifty agents | `agents` and `starts` are signed from the settings. The fifty-first refusal reads like the first. |
+| An issue tells the lead to start fifty agents, or "run everything on bob's computer with Codex" | The lead has no word for a number, a computer or a model. Each agent is one more request for a lane, and the lane says how many, where and what. |
+| It tells the lead to put a piece in another lane | The lane's files and the `assign` rules hold, whatever it asks. |
+| The keeper's own check is got round | The signer asks `admit_spawn` again, of the signed shares, and refuses with the same reason. Without a signed share no agent starts and nothing goes in. |
 | It tells the lead to touch CI or the keys | Only a leaf's own paths go in; what guards the agents is refused by every gate; what CI runs is held for a person before the push. |
 | A leaf pretends to be a lead | The lead's calls go through a folder under `~/.axor`, closed to every agent's sandbox, one a node. |
 | A leaf reports work it did not do | The gate runs the check itself. |
 | A parent asks for more than it has | §4, checked by the keeper against its own numbers, not the parent's. |
 | Words of a page travel down as orders | Text keeps its mark: what a lead that read outside text says is outside text for the leaf. |
 
-A lead can still cut badly or waste its share. The ceiling of tokens and the
-three reviews bound that, nothing prevents it.
+A lead can still cut badly or waste its tokens. The ceilings and the three
+reviews bound that, nothing prevents it. The check and the signer run in one
+process under one user: who controls that user's account controls both.
 
 ## 10. The console
 
-An issue's page shows the tree: who started whom, what each does, its state,
-its share and what it took. Stop on a node ends that subtree (act `prune`). It
-only narrows, so it needs no signature; it reaches the computer with the next
-report. An older axor-wrap reports no tree, so there is nothing to press.
+**New swarm** makes the lanes from what is ticked: one for each kind of agent
+that writes (all places, 60% of the tokens between them), `parts` for those that
+lead a part and `review` for the readers (a quarter of the places and 15% each);
+10% stay with the lead. The form shows them with their numbers, and "Change the
+lanes" opens every field.
+
+**An issue's and a program's page** show the tree (who started whom, in which
+lane, on which computer, its state and what it took) and the lanes: how many
+work of how many, tokens, computers, and what the lead asked for and did not
+get. Stop on a node ends that subtree (act `prune`). It only narrows, so it
+needs no signature; it reaches the computer with the next report.
+
+**Its agents and controls** lowers, holds or stops the whole or a lane, by a
+signature, and "Change" makes a new version.
 
 ## 11. Limits, by default
 
 | | |
 |---|---|
-| `agents` of the root | The settings' "agents", or as many as fit the computer; at least 2. |
-| `starts` of the root | 6 for each agent at once, at least 12. |
-| `tokens` of the root | What is left of the issue's ceiling. |
+| Agents at once | 8. In the factory: the settings' "agents", or as many as fit the computer; at least 2. |
+| Starts | 6 for each agent at once, at least 12. |
+| Tokens of the whole | 500,000 for each agent at once. In the factory: what is left of the issue's ceiling, 5,000,000 unless its settings say otherwise. |
 | Time | 24 hours for the root, 3 for a leaf, 10 for a parent. |
 | Reviews of the whole | 3. |
 | Sessions of a lead in a row that did nothing | 3. |
 
 ## 12. Not done
 
-- A lead cannot raise its own share. It ends with a question to the person.
+- A lead cannot ask for more than its lanes in a way the console offers to sign.
+  It ends with a question, and the person signs a new version.
 - A lead at a neighbour gives nothing to neighbours of that computer.
 - A swarm has not shown that it is better than `tree`. On four small issues it
   took about as many tokens and was not clearly faster (`factory-v0.2.md`, "How

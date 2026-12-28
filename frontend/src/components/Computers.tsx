@@ -47,7 +47,7 @@ export function Computers({ repo, here, ticked, onTick }: { repo: string; here: 
     if (names === seen) return;
     const had = seen.split(" ");
     setSeen(names);
-    onTick(near.length ? near.filter((n) => had.includes(n.name) && ticked ? ticked.includes(n.name) : n.online !== false).map((n) => n.name) : null);
+    onTick(near.length ? near.filter((n) => (had.includes(n.name) || !seen) && ticked ? ticked.includes(n.name) : n.online !== false).map((n) => n.name) : null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [names, seen]);
   const end = useMutation({ mutationFn: (name: string) => api.endNeighbour(here!.machine_id, name), onSuccess: again });
@@ -56,7 +56,7 @@ export function Computers({ repo, here, ticked, onTick }: { repo: string; here: 
   const pending = asks.filter((a) => a.state !== "joined" || !near.some((n) => n.name === a.name));
   return (
     <Group title="Computers" note={!here ? "Pick the repository first: its computer leads, and a colleague's can take pieces." : near.length
-      ? "The lead gives a piece to a ticked computer, whose agents do it on their owner's limits and send it back through the repository." : undefined}>
+      ? "An agent goes to the first ticked computer with room. A colleague's works on its owner's limits and sends its piece back through the repository." : undefined}>
       <div style={row(0)}><span style={{ fontSize: 15 }}>{here?.host || "Your computer"}</span><span style={mut}>yours, the lead runs here</span></div>
       {near.map((n) => (
         <div key={n.name} data-testid={`computer-${n.name}`} style={{ ...row(1), display: "flex", gap: 12, alignItems: "center" }}>
