@@ -139,3 +139,28 @@ test("a repository that switches its agents' hooks off is said, with the file an
   await expect(page.getByTestId("bell")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test("a colleague asks for this person's computer: how much of it, and yes or no there", async ({ page }) => {
+  await setConnection(page, { mode: "adapter" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ask = { id: "r1", state: "asked", side: "to", who: "ada@acme.dev", repo: "acme/app", machine_id: "m2", host: "bob-linux",
+    asker_machine: "m1", asker_host: "ada-mac", name: "bob", why: "", at: 1 };
+  let waits: object[] = [ask];
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m2", host: "bob-linux", repo_label: "", agents: ["claude-code", "codex"],
+    last_seen: "", online: true, yours: true, jobs: [], repos: [] }] } }));
+  await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
+    held_messages: [], pair_requests: [], operator_keys: [], nodes: {}, incidents: { new: 0, items: [] },
+    neighbours: waits, waiting: waits.length, to_look: 0, total: waits.length } }));
+  await page.route("**/v1/neighbours/r1/close", (r) => { waits = []; return r.fulfill({ status: 204 }); });
+  await goHash(page, "inbox");
+  const card = page.getByTestId("inbox-neighbour-r1");
+  await expect(card).toContainText("ada@acme.dev asks for bob-linux");
+  await card.getByLabel("agents at once").selectOption("8");
+  await expect(card).toContainText("axor-wrap neighbour sign r1 --agents 8 --runtime claude-code,codex");
+  await card.getByLabel("Claude Code").uncheck();
+  await expect(card).toContainText("--agents 8 --runtime codex");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/inbox-ask.png` });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await card.getByRole("button", { name: "No" }).click();
+  await expect(page.getByTestId("inbox-neighbour-r1")).toHaveCount(0);
+});

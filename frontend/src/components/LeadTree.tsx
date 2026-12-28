@@ -7,6 +7,8 @@ const NODE: Record<FactoryNode["state"], [Tone, string]> = { running: ["blue", "
   refused: ["amber", "did not go in"], failed: ["red", "failed"], stopped: ["gray", "stopped"], empty: ["gray", "changed nothing"], asks: ["amber", "asks"] };
 const KIND: Record<FactoryNode["kind"], string> = { root: "leads the whole", parent: "leads a part", leaf: "", neighbour: "on another computer" };
 
+const RUNS: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex" };
+
 export const amount = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
 export const lasted = (s: number) => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`;
 export const since = (at: number, to = Date.now() / 1000) => lasted(Math.max(0, to - at));
@@ -24,7 +26,7 @@ export function LeadTree({ nodes, live, ends, onStop }: { nodes: FactoryNode[]; 
           <div key={n.id} data-testid={`factory-node-${n.id}`} style={{ borderTop: k ? rowLine : "none", padding: "11px 16px", paddingLeft: 16 + deep * 20 }}>
             <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
               <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, overflowWrap: "anywhere" }}><b>{n.kind === "root" ? "The lead" : n.name}</b>
-                {KIND[n.kind] && <span style={{ color: C.mut, fontSize: 13 }}> {KIND[n.kind]}</span>}</span>
+                {(KIND[n.kind] || n.runs) && <span style={{ color: C.mut, fontSize: 13 }}> {[KIND[n.kind], RUNS[n.runs ?? ""] ?? n.runs].filter(Boolean).join(" · ")}</span>}</span>
               <Pill tone={tone}>{word}</Pill>
               {runs && n.kind !== "root" && <button data-testid={`factory-prune-${n.id}`} aria-label={`Stop ${n.name}`} style={btnSecondary({ padding: "6px 12px", minHeight: 36, fontSize: 14 })} disabled={ends(n.id)}
                 onClick={() => onStop(n.id)}>{ends(n.id) ? "Stopping" : "Stop"}</button>}</div>

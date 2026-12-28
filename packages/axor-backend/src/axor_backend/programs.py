@@ -244,7 +244,7 @@ def _node(raw: Any) -> dict[str, Any]:  # noqa: ANN401
     """One agent of a lead's tree, as axor-wrap's agents/lead_files shows it."""
     n = raw if isinstance(raw, dict) else {}
     paths = n.get("paths") if isinstance(n.get("paths"), list) else []
-    words = ("id", "parent", "kind", "name", "state", "does")
+    words = ("id", "parent", "kind", "name", "state", "does", "runs")
     numbers = ("agents", "starts", "tokens", "used", "at", "ended")
     return {**{k: _text(n.get(k)) or "" for k in words},
             **{k: _num(n.get(k)) or 0 for k in numbers},

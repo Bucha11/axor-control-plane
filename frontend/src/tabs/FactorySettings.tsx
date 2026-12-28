@@ -10,7 +10,7 @@ import { Check, Field, RAW, Where, input, type Work } from "./SwarmBuild";
 
 export const DEFAULTS: S = {
   label: "axor:ready", who: [], mode: "auto", ways: ["single", "tree", "swarm"], agents: 0,
-  agent: { runtime: "claude-code", model: "" }, reviewer: { runtime: "claude-code", model: "" }, planner: { model: "" },
+  agent: { runtime: "claude-code", model: "" }, others: [], reviewer: { runtime: "claude-code", model: "" }, planner: { model: "" },
   approve: "never", base: "", draft: false, ci: true, comments: true, checkpoints: "ask",
   at_once: 2, rounds: 4, tokens_issue: 0, tokens_day: 0, hours: null, notes: "",
 };
@@ -92,7 +92,7 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
   const set = (next: Partial<S>) => setS((was) => ({ ...was, ...next }));
   const [who, setWho] = useState(s.who.join(", "));
   const [caps, setCaps] = useState({ issue: millions(s.tokens_issue), day: millions(s.tokens_day) });
-  const auto = s.mode === "auto";
+  const auto = s.mode === "auto", other = s.agent.runtime === "codex" ? "claude-code" : "codex";
   const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository"
     : !WAYS.some(([m]) => m === s.mode) ? "choose how an issue is worked on"
     : !s.label.trim() ? "name the label" : s.hours && (!s.hours.days.length || s.hours.from === s.hours.to) ? "the hours hold no time" : null;
@@ -108,7 +108,11 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
         <code style={{ fontFamily: MONO }}>axor:tree</code> or <code style={{ fontFamily: MONO }}>axor:swarm</code> on an issue says its way instead.</p>
 
       <Section testId="factory-sec-agents" title="Agents" now={`${s.agent.runtime}${s.agent.model ? ` ${s.agent.model}` : ""} writes, ${s.reviewer.runtime}${s.reviewer.model ? ` ${s.reviewer.model}` : ""} reviews`}>
-        <Agent label="Writes" value={s.agent} onChange={(agent) => set({ agent })} />
+        <Agent label="Writes" value={s.agent} onChange={(agent) => set({ agent, ...(agent.runtime === other ? { others: [] } : {}) })} />
+        <Tick testId="factory-other" label={`${other === "codex" ? "Codex" : "Claude Code"} too, in a swarm`} hint="The lead gives each piece to one of the two." on={!!s.others?.length}
+          onChange={(on) => set({ others: on ? [{ runtime: other, model: "" }] : [] })} />
+        {!!s.others?.length && <input {...RAW} aria-label="the other: model" style={input} value={s.others[0].model} placeholder="its usual model"
+          onChange={(e) => set({ others: [{ runtime: other, model: e.target.value.trim() }] })} />}
         <Agent label="Reviews in a swarm" hint="Another make sees other mistakes." value={s.reviewer} onChange={(reviewer) => set({ reviewer })} />
         <Field label="Reads the issue, decides, and leads a swarm" hint="The model of the writing agent's CLI.">
           <input {...RAW} aria-label="planner model" style={input} value={s.planner.model} placeholder="its usual model" onChange={(e) => set({ planner: { model: e.target.value.trim() } })} /></Field>

@@ -1114,6 +1114,8 @@ export interface Machine {
   accounts?: MachineAccount[];
   /** what you set for them in Settings → machines (yours only) */
   account_settings?: MachineAccountSettings;
+  /** whose it is, a colleague's; "": not known */
+  who?: string;
   /** the providers its axor-wrap can start Claude Code on (its preset table) */
   providers?: ProviderPreset[];
   /** the public key a secret for it is sealed to (P-256, base64url); null: it reported none */
@@ -1159,14 +1161,28 @@ export interface MachineRepo { path: string; label: string; skills: string[];
   /** commands that can test it there, the best first (axor-wrap's agents/repo_checks) */
   checks?: { run: string; note: string }[];
   /** its labelled issues are led to pull requests there; where each is: the factory's board */
-  factory?: { repo: string; check: string; error: string; settings: Partial<FactorySettings> } }
+  factory?: { repo: string; check: string; error: string; settings: Partial<FactorySettings> };
+  /** the other computers its swarms may give pieces of this repository to; online null: asked directly, not known here */
+  neighbours?: { name: string; operator: string; agents: number; runs: string[]; online: boolean | null }[];
+  /** whose swarms this computer does pieces of it for */
+  pieces_for?: string[] }
+/** Adding a colleague's computer, or ending it: each step is a yes on one of the two (axor-wrap's neighbours). */
+export interface NeighbourAsk {
+  id: string; state: "asked" | "offered" | "answered" | "again" | "joined" | "ending";
+  /** from: you asked for theirs; to: yours is asked for */
+  side: "from" | "to"; who: string; repo: string; machine_id: string; host: string; asker_machine: string; asker_host: string;
+  name: string; why: string; at: number;
+}
 /** The way an issue is worked on; auto: an agent reads it and the code, and decides. */
 export type FactoryWay = "single" | "tree" | "swarm";
 export type FactoryMode = "auto" | FactoryWay;
 /** What the owner of a repository chooses of its factory (axor-wrap's agents/factory_settings). */
 export interface FactorySettings {
   label: string; who: string[]; mode: FactoryMode; ways: FactoryWay[]; agents: number;
-  agent: { runtime: string; model: string }; reviewer: { runtime: string; model: string }; planner: { model: string };
+  agent: { runtime: string; model: string };
+  /** more of them for the lead of a swarm to choose from, each with another runtime */
+  others?: { runtime: string; model: string }[];
+  reviewer: { runtime: string; model: string }; planner: { model: string };
   approve: "never" | "big" | "always"; base: string; draft: boolean; ci: boolean; comments: boolean;
   checkpoints: "ask" | "look" | "off"; at_once: number; rounds: number; tokens_issue: number; tokens_day: number;
   hours: { from: number; to: number; days: number[] } | null; notes: string;
@@ -1187,6 +1203,8 @@ export interface FactoryNode {
   id: string; parent: string; kind: "root" | "parent" | "leaf" | "neighbour"; name: string; does: string; paths: string[];
   state: "running" | "checking" | "merged" | "refused" | "failed" | "stopped" | "empty" | "asks";
   agents: number; starts: number; tokens: number; used: number; at: number; ended: number; why: string;
+  /** what runs it, where its lead had a choice */
+  runs?: string;
 }
 export interface FactoryPast {
   issue: number; title: string; way: FactoryMode; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
@@ -1511,8 +1529,8 @@ export type RemoteSealedOnlyCommand =
   /** start rights: a swarm's signing request, shown in the laptop's own words
    *  (answered with `lines` and their `digest`); signed with the laptop's keys
    *  only when `sign` names that digest (`decline`: closed unsigned) */
-  | { type: "sign_show"; swarm: string; request: string }
-  | { type: "sign"; swarm: string; request: string; digest: string; decline?: boolean }
+  | ({ type: "sign_show"; swarm: string; request: string } & SignHow)
+  | ({ type: "sign"; swarm: string; request: string; digest: string; decline?: boolean } & SignHow)
   /** control rights: the team's policy as it stands, taken by this laptop as
    *  if an operator signed it (`payload`: GET /v1/coding/policy/document's) */
   | { type: "policy_approve"; payload: Record<string, unknown> }
@@ -1586,6 +1604,8 @@ export interface RemoteFolderSessionsFrame {
 }
 
 /** what goes inside a sealed `d2h` frame */
+/** What the owner of a computer gives a colleague's swarms of it. */
+export type SignHow = { agents?: number; runtimes?: string[]; model?: string };
 export type RemoteInnerCommand = RemoteCommand | RemoteSealedOnlyCommand;
 
 export interface RemotePairRequest { device_id: string; device_pub: string; label: string; proof: string }
@@ -1612,8 +1632,8 @@ export type RemoteFrame =
       file?: { name: string; type: string; size: number; data: string };
       /** a `sign_show` answer: what the laptop signs, and the digest a `sign` names */
       lines?: string[]; digest?: string;
-      /** a `sign` answer: signed (false: declined) */
-      signed?: boolean }
+      /** a `sign` answer: signed (false: declined), and what to know now */
+      signed?: boolean; said?: string }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame
@@ -1788,6 +1808,8 @@ export interface InboxService {
 /** A repository of yours whose own files switch its agents' hooks off, Axor's too. */
 export interface InboxHooksOff { machine_id: string; host: string; path: string; name: string; files: string[] }
 export interface Inbox {
+  /** a colleague asks for your computer, or said yes; absent on an older plane */
+  neighbours?: NeighbourAsk[];
   /** absent on an older plane */
   hooks_off?: InboxHooksOff[];
   /** absent on an older plane */
@@ -2003,12 +2025,6 @@ export type SwarmAsk =
 
 /** A question to a part's author after its work, and the answer its owner expects. */
 export interface ProgramAsk { q: string; a: string }
-export interface ProgramPlanSpec {
-  repo: string; feature: string; workstreams: Record<string, string[]>; after?: Record<string, string[]>;
-  check: string; agent: string;
-}
-/** a program_plan job's result: checkpoints the laptop's agent proposed */
-export interface ProgramPlan { checks: Record<string, string[]>; asks: Record<string, ProgramAsk[]>; agent: string }
 
 export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at: number };
 
