@@ -65,15 +65,15 @@ test.describe("coding: no Agents", () => {
     await goHash(page, "trees?build=1");
     await expect(page).toHaveURL(/#\/sessions\/new$/);
     await expect(page.getByTestId("tree-builder")).toHaveCount(0);
-    // a tree's own page stays, and its way back is Swarms
+    // a tree's own page stays, and its way back is Sessions
     await goHash(page, `govern/tree/${tree}`);
     await expect(page).toHaveURL(new RegExp(`#/govern/tree/${tree}$`));
-    await expect(page.getByTestId("tree-back")).toHaveText(/Swarms/);
+    await expect(page.getByTestId("tree-back")).toHaveText(/Sessions/);
     await page.getByTestId("tree-back").click();
-    await expect(page).toHaveURL(/#\/swarms$/);
+    await expect(page).toHaveURL(/#\/sessions$/);
   });
 
-  test("Sessions: tree runs are listed, no second form to start one, the brake asks first", async ({ page }) => {
+  test("Sessions: recipe runs are listed, no second form to start one, the brake asks first", async ({ page }) => {
     await as(page, "coding");
     await laptop(page);
     let held = false;
@@ -83,14 +83,16 @@ test.describe("coding: no Agents", () => {
     });
     await goHash(page, "sessions");
     await expect(page.getByTestId("section-tab-swarms")).toBeVisible();
-    await expect(page.getByTestId("sessions-trees")).toHaveCount(0);        // single sessions only
-    // on Swarms the running tree is listed, last week's is not
-    await page.getByTestId("section-tab-swarms").click();
+    // recipe runs are listed with the sessions, like one: the running one, not last week's
     const trees = page.getByTestId("sessions-trees");
+    await expect(trees).toContainText("Recipe runs");
     await expect(trees).toContainText("add rate limiting");
     await expect(trees).not.toContainText("last week's tree");
     await page.getByTestId("sessions-tree-tree-run-live").click();
     await expect(page).toHaveURL(/#\/govern\/tree\/tree-run-live$/);
+    // Swarms is for swarms: no recipe runs there
+    await goHash(page, "swarms");
+    await expect(page.getByTestId("sessions-trees")).toHaveCount(0);
     await goHash(page, "sessions");
 
     // no "New tree run" beside New: a tree is a recipe of New session

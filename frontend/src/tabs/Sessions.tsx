@@ -28,7 +28,9 @@ import { useQuery } from "@tanstack/react-query";
 import {
   api, type Machine, type TreeNodeSpec, type TreeRecipe, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
   RemoteFolderSession, RemoteFrame, RemoteKey, RemoteSession, RemoteStatus,
+  type TreeSummary,
 } from "../api";
+import { treeProgress } from "../treeLabels";
 import { MODELS } from "../agentModels";
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
@@ -1144,6 +1146,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
           <SetupOnLaptop for="coding" testId="sessions-setup" />
         </div>
       )}
+      {scope !== "shared" && <RecipeRuns />}
       {scope !== "shared" && (hosts ?? []).map((h) => {
         const a = access(h);
         const machine = mine.find((m) => m.machine_id === h.machine_id);
@@ -1218,6 +1221,50 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
         <EndedSessions ended={ended} many={(hosts ?? []).length > 1} openKey={openKey} />
       )}
       <ProviderCosts />
+    </div>
+  );
+}
+
+/** Your recipe runs, like sessions: those at work and those of the last
+ *  day, each opening as its chat (a coding menu has no Agents to list them). */
+function RecipeRuns() {
+  const journey = useApp((s) => s.journey);
+  const trees = useQuery({ queryKey: ["trees"], queryFn: api.trees, refetchInterval: 10_000,
+                           enabled: journey === "coding" });
+  if (journey !== "coding") return null;
+  const now = Date.now();
+  const live = (t: TreeSummary) => (t.status === "running" || t.status === "paused") && !t.quiet;
+  const shown = (trees.data?.trees ?? [])
+    .filter((t) => !t.demo && !t.tree_run.startsWith("tree-example")
+      && (live(t) || now - Date.parse(t.updated_ts) < 86_400_000))
+    .sort((a, b) => Number(live(b)) - Number(live(a)) || b.updated_ts.localeCompare(a.updated_ts))
+    .slice(0, 5);
+  if (!shown.length) return null;
+  return (
+    <div data-testid="sessions-trees" style={{ marginBottom: 16 }}>
+      <SectionHead style={{ margin: "4px 0 8px" }}>Recipe runs</SectionHead>
+      <div style={rowsCard}>
+        {shown.map((t, i) => (
+          <button key={t.tree_run} data-testid={`sessions-tree-${t.tree_run}`}
+            onClick={() => navigate(`govern/tree/${encodeURIComponent(t.tree_run)}`)}
+            style={{ display: "block", width: "100%", textAlign: "left", cursor: "pointer", background: "none",
+              border: "none", borderTop: i ? rowLine : "none", padding: "9px 12px", minWidth: 0 }}>
+            <div className="flex items-baseline gap-2" style={{ minWidth: 0 }}>
+              <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 600, overflow: "hidden",
+                textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{t.task || t.tree_run}</span>
+              <span style={{ fontFamily: SANS, fontSize: 12, whiteSpace: "nowrap", flexShrink: 0,
+                color: live(t) ? C.green : t.status === "failed" ? C.red : C.dim }}>
+                {t.quiet ? "quiet" : t.status === "paused" ? "needs you" : t.status === "running" ? "working" : t.status}
+              </span>
+            </div>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginTop: 2, overflow: "hidden",
+              textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {[`${t.agents} agent${t.agents === 1 ? "" : "s"}`, treeProgress(t), live(t) ? "" : seenAgo(t.updated_ts, now)]
+                .filter(Boolean).join(" · ")}
+            </div>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

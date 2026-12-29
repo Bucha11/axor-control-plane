@@ -19,7 +19,7 @@ import type {
   Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts,
-  ToolsView, ToolCheckSpec, ToolConnectSpec, ToolDisconnectSpec
+  ToolsView, ToolCheckSpec, ToolConnectSpec, ToolDisconnectSpec, JobMessage
 } from "./types/index.ts";
 import { commandRefusal } from "./errors.ts";
 import { withHeader } from "./http.ts";
@@ -804,6 +804,12 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         return undefined;
       }),
     /** `text`: the answer to a step's question, or what to change in the plan */
+    /** write to a tree run as it works: the step at work goes again with it, every step after is told it */
+    messageMachineJob: (jobId: string, text: string) =>
+      af(`/v1/machine-jobs/${encodeURIComponent(jobId)}/message`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }),
+      })
+        .then((r) => j<JobMessage>(r)),
     continueMachineJob: (jobId: string, text = "") =>
       af(`/v1/machine-jobs/${encodeURIComponent(jobId)}/continue`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }),

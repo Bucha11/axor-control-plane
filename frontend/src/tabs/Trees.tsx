@@ -22,6 +22,7 @@ import Tooltip from "../components/Tooltip";
 import { CUT_NEEDS_REASON } from "../components/CutResult";
 import { TreeJobDetail, useMachineJobs } from "../components/TreeBuilder";
 import TreeChanges from "../components/TreeChanges";
+import RecipeChat from "../components/RecipeChat";
 import { StepLine } from "./Pair";
 import Busy from "../components/Busy";
 import { swipeBack } from "../swipeBack";
@@ -111,49 +112,9 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
     setLit(ref);
     document.querySelector(`[data-testid="tree-item-${ref}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
-
-  return (
-    <Shell onBack={() => navigate(noAgents ? "swarms" : "govern")}>
-      <div className="flex items-center" style={{ marginBottom: 12, gap: 8 }}>
-        <button data-testid="tree-back" onClick={() => navigate(noAgents ? "swarms" : "govern")}
-          style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
-                   cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
-          <ChevronLeft size={20} style={{ color: C.mut }} /> {noAgents ? "Swarms" : "Agents"}
-        </button>
-        <span style={{ marginLeft: "auto", fontFamily: SANS, fontSize: 13, color: C.dim, overflow: "hidden",
-          textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{t.tree_run}</span>
-      </div>
-      <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 16 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.25, margin: 0, width: "100%" }}>{t.task}</h1>
-        <Pill testId="tree-status" tone={needsYou ? "amber" : t.status === "running" ? "green"
-          : ["failed", "denied", "stopped"].includes(t.status) ? "red" : "gray"}>
-          ● {t.quiet ? "stopped reporting" : needsYou ? "needs you" : t.status}
-        </Pill>
-        {t.quiet && (
-          <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
-            nothing from it since {new Date(t.updated_ts).toLocaleTimeString()} — its process ended without a last word
-          </span>
-        )}
-        {t.demo && (
-          <span data-testid="tree-demo" style={{ fontFamily: SANS, fontSize: 13, color: C.steel }}>
-            the demo tree — operate its nodes among your agents
-          </span>
-        )}
-        {example ? (
-          <span data-testid="tree-example-no-commands" style={{ fontFamily: MONO, fontSize: 13, color: C.dim, marginLeft: "auto" }}>
-            an example — a recorded run, it takes no commands; your own trees do
-          </span>
-        ) : self && (t.status === "running" || t.status === "paused") && (
-          <TreeControls treeRun={treeRun} version={self.desired?.version ?? 0}
-            paused={self.desired?.state.paused === true} stopping={self.desired?.state.stopped === true} />
-        )}
-      </div>
-      {job && (
-        <div data-testid="tree-run-job" className="flex flex-col gap-1" style={{ marginBottom: 14 }}>
-          <TreeJobDetail job={job} />
-        </div>
-      )}
-      {job && <TreeChanges job={job} />}
+  // a run of yours, queued from New session: read as a chat
+  const chat = !!job && !example;
+  const rest = <>
       {example && <ExampleIntro tree={t} onLight={light} />}
       {locked && (
         <div data-testid="tree-plan-lock" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7,
@@ -207,6 +168,59 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
           if (reason && reason.trim()) cut.mutate({ ref, reason: reason.trim() });
         }} />
       {error && <div style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 8 }}>{error}</div>}
+  </>;
+
+  return (
+    <Shell onBack={() => navigate(noAgents ? "sessions" : "govern")}>
+      <div className="flex items-center" style={{ marginBottom: 12, gap: 8 }}>
+        <button data-testid="tree-back" onClick={() => navigate(noAgents ? "sessions" : "govern")}
+          style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
+                   cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
+          <ChevronLeft size={20} style={{ color: C.mut }} /> {noAgents ? "Sessions" : "Agents"}
+        </button>
+        <span style={{ marginLeft: "auto", fontFamily: SANS, fontSize: 13, color: C.dim, overflow: "hidden",
+          textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{t.tree_run}</span>
+      </div>
+      <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 16 }}>
+        <h1 style={{ fontSize: chat ? 20 : 26, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.25, margin: 0, width: "100%",
+          ...(chat ? { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" as const, overflow: "hidden" } : {}) }}>{t.task}</h1>
+        <Pill testId="tree-status" tone={needsYou ? "amber" : t.status === "running" ? "green"
+          : ["failed", "denied", "stopped"].includes(t.status) ? "red" : "gray"}>
+          ● {t.quiet ? "stopped reporting" : needsYou ? "needs you" : t.status}
+        </Pill>
+        {t.quiet && (
+          <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
+            nothing from it since {new Date(t.updated_ts).toLocaleTimeString()} — its process ended without a last word
+          </span>
+        )}
+        {t.demo && (
+          <span data-testid="tree-demo" style={{ fontFamily: SANS, fontSize: 13, color: C.steel }}>
+            the demo tree — operate its nodes among your agents
+          </span>
+        )}
+        {example ? (
+          <span data-testid="tree-example-no-commands" style={{ fontFamily: MONO, fontSize: 13, color: C.dim, marginLeft: "auto" }}>
+            an example — a recorded run, it takes no commands; your own trees do
+          </span>
+        ) : self && (t.status === "running" || t.status === "paused") && (
+          <TreeControls treeRun={treeRun} version={self.desired?.version ?? 0}
+            paused={self.desired?.state.paused === true} stopping={self.desired?.state.stopped === true} />
+        )}
+      </div>
+      {/* a run of yours reads as a chat; the steps and what they passed on, folded under it */}
+      {chat && job && <RecipeChat tree={t} job={job} live={live} />}
+      {chat && <details data-testid="tree-details" style={{ marginTop: 18 }}>
+        <summary style={{ fontFamily: SANS, fontSize: 14, color: C.mut, cursor: "pointer" }}>Steps and what they passed on</summary>
+        <div style={{ marginTop: 12 }}>
+          {job && <div data-testid="tree-run-job" className="flex flex-col gap-1" style={{ marginBottom: 14 }}><TreeJobDetail job={job} /></div>}
+          {rest}</div></details>}
+      {!chat && job && (
+        <div data-testid="tree-run-job" className="flex flex-col gap-1" style={{ marginBottom: 14 }}>
+          <TreeJobDetail job={job} />
+        </div>
+      )}
+      {!chat && job && <TreeChanges job={job} />}
+      {!chat && rest}
       {example && (
         <div data-testid="example-next" style={{ marginTop: 26, paddingTop: 16, borderTop: `1px solid ${C.line}` }}>
           <div className="flex gap-2 flex-wrap" style={{ marginBottom: 8 }}>

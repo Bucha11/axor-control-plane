@@ -1529,6 +1529,8 @@ export interface TreeJobResult {
   diff?: string; attempts: TreeAttempt[]; notes: string[];
 }
 
+/** What a tree run's owner wrote to it as it worked. */
+export interface JobMessage { id: string; text: string; ts: string }
 export interface MachineJob {
   job_id: string; machine_id: string; created_by: string; kind: string; spec: SkillEvalSpec;
   state: "queued" | "running" | "done" | "failed" | "cancelled" | "lost";
@@ -1541,9 +1543,13 @@ export interface MachineJob {
               waiting?: string; plan?: string; question?: string; wait?: string;
               /** lines about the run: "review: codex was out of quota → reviewed by claude-code" */
               notes?: string[];
+              /** the owner's messages (JobMessage ids) the tree has taken in */
+              heard?: string[];
               /** adding or removing a tool: its steps so far */
               steps?: ToolStep[] };
   eval_id: string | null; error: string; created_ts: string; updated_ts: string;
+  /** one job read alone (GET /v1/machine-jobs/{id}): what its owner wrote to it */
+  said?: JobMessage[];
 }
 
 // ── remote sessions (docs/remote-sessions-protocol-v0.1.md) ─────────────────

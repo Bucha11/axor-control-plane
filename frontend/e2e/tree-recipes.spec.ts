@@ -185,8 +185,10 @@ test("a run that waits after its plan is continued — or stopped — from the c
                review: { agent: "codex", model: "", count: 1, access: "read", out: "text", after: ["build"], runs: [] } },
       items: [], flow: {}, excised: [] } }));
     await goHash(page, "govern/tree/tree-wait1234");
-    await expect(page.getByTestId("tree-run-job").getByTestId("tree-job-plan-job-r1")).toContainText("add a login page");
-    await page.getByTestId("tree-job-stop-job-r1").click();
+    // it reads as a chat: the plan waits for your go in it, and its box stops it
+    await expect(page.getByTestId("recipe-chat-waits")).toContainText("add a login page");
+    await expect(page.getByTestId("recipe-chat-send")).toHaveText("Go on");
+    await page.getByTestId("recipe-chat-stop").click();
     await expect.poll(() => asked).toEqual(["continue", "stop"]);
   });
 
@@ -217,6 +219,9 @@ test("a step that asks its person: the tree needs you, the Inbox takes the answe
     // the tree's page: it needs you, the step says what it asks
     await goHash(page, "govern/tree/tree-ask12345");
     await expect(page.getByTestId("tree-status")).toHaveText("● needs you");
+    // the chat says what it asks; the steps are folded under it
+    await expect(page.getByTestId("recipe-chat-waits")).toContainText(progress.question);
+    await page.getByTestId("tree-details").locator("summary").click();
     await expect(page.getByTestId("tree-run-question-build-0")).toHaveText("asks you: Keep sessions in Redis or in memory?");
     await expect(page.getByTestId("tree-node-told-plan")).toContainText("keep it small");
     // the step's run, read-only, with its question
@@ -257,6 +262,8 @@ test("a node its agent could not run is said on the run: codex out of quota, rev
                                 fallback: "codex was out of quota → reviewed by claude-code" }] } },
     items: [], flow: {}, excised: [] } }));
   await goHash(page, "govern/tree/tree-fall1234");
+  await expect(page.getByTestId("recipe-chat-fallback")).toHaveText("codex was out of quota → reviewed by claude-code");
+  await page.getByTestId("tree-details").locator("summary").click();
   await expect(page.getByTestId("tree-run-fallback-review-0")).toHaveText(
     "codex was out of quota → reviewed by claude-code");
   await expect(page.getByTestId("tree-run-job").getByTestId("tree-job-note-job-r1")).toHaveText(line);
