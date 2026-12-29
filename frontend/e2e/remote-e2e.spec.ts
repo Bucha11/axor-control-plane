@@ -534,7 +534,10 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await expect(page.getByTestId("new-session-folder")).toHaveCount(1);
     await page.getByTestId("new-session-folder").click();
     await expect(page.getByTestId("new-session-submit")).toBeDisabled();
+    // a grey Start says why
+    await expect(page.getByTestId("new-session-why")).toHaveText("Say what the agents should do, at the top: a recipe needs it.");
     await page.getByTestId("new-session-prompt").fill("add rate limiting");
+    await expect(page.getByTestId("new-session-why")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.getByTestId("new-session-submit").click();
     await expect(page.getByTestId("new-session-to-agents")).toBeVisible();
@@ -565,6 +568,9 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await page.getByTestId("new-session-folder").click();
     await page.getByTestId("new-session-submit").click();
     await expect(page.getByTestId("new-session-opening")).toBeVisible();
+    // the button itself spins until the session opens: the words under it may be off a phone's screen
+    await expect(page.getByTestId("new-session-submit")).toHaveText("Starting…");
+    await expect(page.getByTestId("new-session-submit")).toBeDisabled();
     await expect.poll(async () => (await spawns(plane)).length).toBe(1);
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
       at("C:\\work\\api", 60_000), { ...at("C:\\work\\api", 0), id: "new-one", title: "api" }] }));

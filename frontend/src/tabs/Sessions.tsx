@@ -2800,6 +2800,8 @@ function NewSession({ hosts, send, access, runner }: {
     const t = setTimeout(() => setAwaiting(null), RESUME_ROW_WAIT_MS);
     return () => clearTimeout(t);
   }, [awaiting]);
+  // another folder, agent or computer picked: another start, the last one's wait is over
+  useEffect(() => { setAwaiting(null); }, [folder, agent, machineId]);
   // a refusal stays until the form is changed (or closed)
   useEffect(() => setRefused(null), [machineId, agent, folder, folderName, accountPick, prompt, terminal, recipeId]);
   // another machine or agent: the account follows the settings again (a folder
@@ -3138,11 +3140,17 @@ function NewSession({ hosts, send, access, runner }: {
               {blocked}
             </div>
           )}
+          {/* a grey Start says why: a recipe needs the task, a folder must be picked */}
+          {folderWrong && !blocked && !(where === NEW_FOLDER && folderName) && (
+            <div data-testid="new-session-why" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 6, lineHeight: 1.6 }}>
+              {folderWrong === "say what to do" ? "Say what the agents should do, at the top: a recipe needs it." : `To start: ${folderWrong}.`}
+            </div>)}
           <div className="flex flex-col" style={{ gap: 8, marginTop: 8 }}>
-            <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!!folderWrong || busy || !!blocked}
-              style={btnPrimary({ width: "100%", minHeight: 48, fontSize: 15.5,
+            {/* the button itself says it is starting, until the session opens: the words under it may be off the screen */}
+            <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!!folderWrong || busy || !!awaiting || !!blocked}
+              style={btnPrimary({ width: "100%", minHeight: 48, fontSize: 15.5, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8,
                 opacity: folderWrong || blocked ? 0.4 : 1 })}>
-              {busy && <Loader2 size={14} className="animate-spin" />} Start
+              {busy || awaiting ? <><Loader2 size={16} className="animate-spin" /> Starting…</> : "Start"}
             </button>
           </div>
           <LaunchRules testId="new-session-rules" />
