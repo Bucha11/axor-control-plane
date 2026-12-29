@@ -314,3 +314,11 @@ def test_a_relative_rm_in_a_temporary_folder_is_its_scratch() -> None:
     assert "deletes" in what_it_did("Bash", {"command": temp + "rm -rf ../../work"})
     assert "deletes" in what_it_did("Bash", {"command": temp + "rm -rf /home/u/work"})
     assert "deletes" in what_it_did("Bash", {"command": "cd /home/u/work; rm -rf src"})
+
+
+def test_a_long_name_before_a_quote_is_read_at_once() -> None:
+    import time
+    temp = 'cd "C:/Users/a/AppData/Local/Temp/x"; '
+    start = time.monotonic()
+    what_it_did("Bash", {"command": temp + "rm -f " + "a" * 400 + '"'})
+    assert time.monotonic() - start < 0.5
