@@ -3140,6 +3140,19 @@ function NewSession({ hosts, send, access, runner }: {
               {blocked}
             </div>
           )}
+          {/* what came of the last Start, above the button: under it is off a phone's screen */}
+          {done && (
+            <div style={{ fontFamily: SANS, fontSize: 14, color: C.green, marginBottom: 8, lineHeight: 1.6 }} data-testid="new-session-done">
+              {recipe ? coding ? <>Queued. The run shows under Tree runs in the list once the machine starts it.</>
+                : <>Queued. The run shows on Agents once the machine starts it.{" "}
+                <button onClick={() => navigate("govern")} data-testid="new-session-to-agents"
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+                    fontFamily: SANS, fontSize: 14 }}>Open Agents</button></>
+                : awaiting ? <span className="inline-flex items-center gap-2" data-testid="new-session-opening">
+                    <Loader2 size={12} className="animate-spin" /> starting — it opens here once the machine lists it</span>
+                : "Command sent. The session shows up in the list once the machine starts it."}
+            </div>
+          )}
           {/* a grey Start says why: a recipe needs the task, a folder must be picked */}
           {folderWrong && !blocked && !(where === NEW_FOLDER && folderName) && (
             <div data-testid="new-session-why" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 6, lineHeight: 1.6 }}>
@@ -3158,18 +3171,6 @@ function NewSession({ hosts, send, access, runner }: {
             <div data-testid="new-session-refused" role="alert"
               style={{ fontFamily: SANS, fontSize: 14, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
               {recipe ? "The run was not queued" : "The machine did not start the session"}: {refused}
-            </div>
-          )}
-          {done && (
-            <div style={{ fontFamily: SANS, fontSize: 14, color: C.green, marginTop: 10, lineHeight: 1.6 }}>
-              {recipe ? coding ? <>Queued. The run shows under Tree runs in the list once the machine starts it.</>
-                : <>Queued. The run shows on Agents once the machine starts it.{" "}
-                <button onClick={() => navigate("govern")} data-testid="new-session-to-agents"
-                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
-                    fontFamily: SANS, fontSize: 14 }}>Open Agents</button></>
-                : awaiting ? <span className="inline-flex items-center gap-2" data-testid="new-session-opening">
-                    <Loader2 size={12} className="animate-spin" /> starting — it opens here once the machine lists it</span>
-                : "Command sent. The session shows up in the list once the machine starts it."}
             </div>
           )}
         </>
