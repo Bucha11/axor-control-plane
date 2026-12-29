@@ -288,6 +288,7 @@ function MyWork({ compact = false }: { compact?: boolean }) {
   );
 }
 
+const DAY_MS = 24 * 3600_000;
 const JOB_STATUS: Record<MachineJob["state"], [string, Tone]> = {
   queued: ["Queued", "gray"], running: ["Running", "green"], done: ["Completed", "blue"],
   failed: ["Failed", "red"], cancelled: ["Stopped", "gray"], lost: ["Lost", "red"],
@@ -301,8 +302,10 @@ function useMyJobs() {
   const jobs = useQuery({ queryKey: ["machine-jobs"], queryFn: api.machineJobs, retry: false });
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, retry: false });
   const byId = new Map((machines.data?.machines ?? []).map((m) => [m.machine_id, m]));
-  // only runs still going: a finished one is its own page's (Skill evals, Trees), not Home's
-  const mine = (jobs.data?.jobs ?? []).filter((j) => (j.state === "queued" || j.state === "running")
+  // runs still going, and those that ended in the last day: a phone has no other
+  // way to a tree run's result (its page shows what it changed)
+  const mine = (jobs.data?.jobs ?? []).filter((j) => (j.state === "queued" || j.state === "running"
+      || (!!j.progress.tree_run && Date.now() - Date.parse(j.updated_ts) < DAY_MS))
     && (!email || j.created_by.toLowerCase() === email.toLowerCase()));
   // until the machines are known, a run is neither: never called the team's by guess
   const known = machines.data ? mine : [];

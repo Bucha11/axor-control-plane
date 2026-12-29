@@ -505,6 +505,36 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect(spawn.cwd).toBeUndefined();
   });
 
+  test("a coding menu: a queued recipe run opens its own page once the laptop starts it", async ({ page }) => {
+    await mockPlane(page, host);
+    await page.addInitScript(() => {
+      const raw = localStorage.getItem("axor-app");
+      const data = raw ? JSON.parse(raw) : { state: {}, version: 0 };
+      Object.assign(data.state, { journey: "coding" });
+      localStorage.setItem("axor-app", JSON.stringify(data));
+    });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([
+      { path: "C:\\Users\\me\\projects\\axor-api", label: "axor-api", skills: [] }]) }));
+    await page.route("**/v1/tree-recipes", (r) => r.fulfill({ json: { default: "best", mixed_ok: true, recipes: [
+      { id: "best", name: "3 attempts, keep the best", about: "three", nodes: { attempt: { agent: "claude-code" } }, builtin: true, mixed: false }] } }));
+    await page.route("**/v1/machine-jobs", (r) => r.request().method() === "POST"
+      ? r.fulfill({ json: { job_id: "j7", machine_id: M, kind: "tree_run", state: "queued", spec: {}, progress: {} } })
+      : r.fulfill({ json: { jobs: [] } }));
+    let started = false;
+    await page.route("**/v1/machine-jobs/j7", (r) => r.fulfill({ json: { job_id: "j7", machine_id: M, kind: "tree_run",
+      state: started ? "running" : "queued", spec: {}, progress: started ? { tree_run: "tree-j7" } : {} } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    await page.getByTestId("new-session-recipe").nth(1).click();
+    await page.getByTestId("new-session-folder").click();
+    await page.getByTestId("new-session-prompt").fill("fix the login page");
+    await page.getByTestId("new-session-submit").click();
+    // said above the button, where a phone shows it
+    await expect(page.getByTestId("new-session-queued")).toBeVisible();
+    started = true;
+    await expect(page).toHaveURL(/#\/govern\/tree\/tree-j7$/);
+  });
+
   test("a recipe from the list runs the task as a tree in one of the laptop's repositories", async ({ page }) => {
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([

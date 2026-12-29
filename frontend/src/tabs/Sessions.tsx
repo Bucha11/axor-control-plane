@@ -2800,6 +2800,15 @@ function NewSession({ hosts, send, access, runner }: {
     const t = setTimeout(() => setAwaiting(null), RESUME_ROW_WAIT_MS);
     return () => clearTimeout(t);
   }, [awaiting]);
+  // a queued recipe run: its page opens once the machine has started it (it
+  // shows the steps, and at the end what it changed)
+  const [queuedJob, setQueuedJob] = useState<string | null>(null);
+  const queuedQ = useQuery({ queryKey: ["machine-job", queuedJob], queryFn: () => api.machineJob(queuedJob!),
+    enabled: !!queuedJob, refetchInterval: 3000 });
+  const queuedTree = queuedQ.data?.progress.tree_run;
+  useEffect(() => {
+    if (queuedTree) navigate(`govern/tree/${encodeURIComponent(queuedTree)}`);
+  }, [queuedTree]);
   // another folder, agent or computer picked: another start, the last one's wait is over
   useEffect(() => { setAwaiting(null); }, [folder, agent, machineId]);
   // a refusal stays until the form is changed (or closed)
@@ -2870,13 +2879,14 @@ function NewSession({ hosts, send, access, runner }: {
         if (stepAccounts) {
           for (const x of steps) if (x.account && spec.nodes[x.name]) spec.nodes[x.name].account = x.account.id;
         }
-        await api.queueTreeRun(chosen.machine_id, {
+        const job = await api.queueTreeRun(chosen.machine_id, {
           ...spec, recipe: recipe.id,
           ...(where === NEW_FOLDER ? { new_folder: folderName } : { repo: where }),
         });
         setDone(true);
         setRefused(null);
         setPrompt("");
+        setQueuedJob(job.job_id);
       } catch (e) {
         setRefused(errText(e));
         setDone(false);
@@ -3143,7 +3153,8 @@ function NewSession({ hosts, send, access, runner }: {
           {/* what came of the last Start, above the button: under it is off a phone's screen */}
           {done && (
             <div style={{ fontFamily: SANS, fontSize: 14, color: C.green, marginBottom: 8, lineHeight: 1.6 }} data-testid="new-session-done">
-              {recipe ? coding ? <>Queued. The run shows under Tree runs in the list once the machine starts it.</>
+              {recipe ? coding ? <span className="inline-flex items-center gap-2" data-testid="new-session-queued">
+                    <Loader2 size={12} className="animate-spin" /> queued — its page opens here once the machine starts it; it stays on Home</span>
                 : <>Queued. The run shows on Agents once the machine starts it.{" "}
                 <button onClick={() => navigate("govern")} data-testid="new-session-to-agents"
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
