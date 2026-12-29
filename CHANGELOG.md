@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.155 — 2026-12-29
+
+### Fixed
+
+- **Replay: a refused step says why and what changes it, and no graph.** Under a step refused for outside text, one line says Axor does not let text from outside drive a tool that runs code or sends data out, that this tool was counted as one, and either that Policy has since changed that (so it would pass now) or where to change it. The graph of value versions (v5, v14, attest branch) under its details is gone.
+
 ## 0.7.154 — 2026-12-29
 
 ### Fixed
