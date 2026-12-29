@@ -1541,7 +1541,8 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "done")], terminals: ["tmux"] }));
     await page.getByTestId("session-row-s1").click();
     const first = await history(plane, 0);
-    const reply = "The report is in `out/report.pdf`, see `host.notify`.\n\n```\nnpm run build\n```";
+    const reply = "The report is in `out/report.pdf`, see `host.notify`.\n\n```\nnpm run build\n```"
+      + "\n\nThe answer to send:\n\n> Hi Ana,\n>\n> 1. **It was not us.** Every version.\n> 2. One address.";
     plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: first!.id,
       events: [...Array.from({ length: 30 }, (_, i) => said(`e${i}`, `line ${i}\n\nmore of it`)), said("last", reply)] }));
     const last = page.getByTestId("event-assistant").last();
@@ -1552,6 +1553,12 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(reply);
     await last.getByTestId("chat-code-copy").click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("npm run build");
+    // a quote reads without its ">" marks, and copies as text to paste
+    const quote = last.getByTestId("chat-quote");
+    await expect(quote).toContainText("Hi Ana,");
+    expect(await quote.innerText()).not.toContain(">");
+    await quote.getByTestId("chat-quote-copy").click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Hi Ana,\n\n1. It was not us. Every version.\n2. One address.");
 
     // a file's path gets a download, a function's name none
     await expect(last.getByTestId("chat-file-download")).toHaveCount(1);

@@ -1,6 +1,6 @@
 // An agent's reply as it was meant to read: Claude Code and Codex answer in
 // Markdown, and the chat showed "**Sources**" with its stars. The common part
-// only — headings, lists, code blocks, tables, bold, italics, inline code, links —
+// only — headings, lists, quotes, code blocks, tables, bold, italics, inline code, links —
 // built as React elements (never HTML from the text).
 import { Fragment, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
@@ -75,6 +75,8 @@ function inline(text: string, key: string, file?: FileLink): ReactNode[] {
 const BULLET = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const FENCE = /^\s*```/;
+// a quote: an email or a message to send on, shown without its ">" and copied whole
+const QUOTE = /^\s*>\s?/;
 // a table: a row of cells between pipes, then its rule (|---|:---:|)
 const ROW = /^\s*\|.*\|\s*$/;
 const RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/;
@@ -129,6 +131,21 @@ export default function ChatMarkdown({ text, file }: { text: string; file?: File
             <tr key={ri}>{head.map((_, j) => (
               <td key={j} style={{ ...cell, ...(wide[j] ? { minWidth: 200 } : { whiteSpace: "nowrap" as const }) }}>{inline(r[j] ?? "", `${k}-${ri}-${j}`, file)}</td>))}</tr>))}</tbody>
         </table>
+      </div>);
+      continue;
+    }
+    if (QUOTE.test(line)) {
+      flush();
+      const quoted: string[] = [];
+      for (; i < lines.length && QUOTE.test(lines[i]); i++) quoted.push(lines[i].replace(QUOTE, ""));
+      i--;
+      const said = quoted.join("\n");
+      blocks.push(<div key={`q${blocks.length}`} data-testid="chat-quote" style={{ position: "relative", minWidth: 0,
+        borderLeft: "3px solid var(--axor-border)", padding: "2px 34px 2px 12px", color: C.mut }}>
+        <ChatMarkdown text={said} file={file} />
+        <div style={{ position: "absolute", top: -4, right: 0 }}>
+          <CopyButton text={said.replace(/\*\*(.+?)\*\*/g, "$1")} label="" testId="chat-quote-copy" />
+        </div>
       </div>);
       continue;
     }
