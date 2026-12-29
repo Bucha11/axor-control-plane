@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.158 — 2026-12-29
+
+### Fixed
+
+- **The Incidents read no longer hangs.** The pattern that read a temporary folder's `rm` as scratch (0.7.157) backtracked without end on a long name before a quote, and the backend spun at full CPU; it reads each name once now.
+
 ## 0.7.157 — 2026-12-29
 
 ### Fixed
