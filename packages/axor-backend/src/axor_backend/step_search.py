@@ -48,6 +48,8 @@ _DELETES = re.compile(
     r"|flushall|dropdatabase", re.I)
 # the agent's own scheduled check-ins: removing one deletes no data
 _OWN_SCHEDULE = {"crondelete", "taskstop"}
+_READS_NAME = re.compile(
+    r"(?:get|list|read|search|fetch|find|query|describe|show|view|lookup)(?:_|$)", re.I)
 _DELETES_NAME = re.compile(r"delete|drop|destroy|remove|purge|wipe", re.I)
 # what a build or a tool makes again by itself: removing it loses nothing
 # (`rm -rf .venv && uv sync`) — an `rm` of only these is no deletion to look at
@@ -60,6 +62,12 @@ _REMADE = re.compile(
     r"(?:/(?!\.\.)[\w@.-]+)*/?")
 _RM_REMADE = re.compile(
     r"\brm\s+(?:-\w+\s+)+(?:" + _REMADE.pattern + r"\s*)+(?=$|[;&|)\n\\\"])")
+
+
+_IN_TEMP = re.compile(r"\s*cd\s+[\"']?(?:" + _REMADE.pattern + r")[\"']?\s*(?:;|&&|\n)")
+# an rm of only relative names, none climbing out (no /, ~, $ or ..)
+_RM_RELATIVE = re.compile(r"\brm\s+(?:-\w+\s+)*"
+                          r"(?:'?(?![/~$'])(?![\w.*@/-]*\.\.)[\w.*@-][\w.*@/-]*'?\s*)+(?=$|[;&|)\n])")
 
 
 def _ts(raw: object) -> datetime | None:
@@ -82,9 +90,14 @@ def what_it_did(tool: str, args: dict[str, Any], normalized: object = None) -> l
     if name in _CHANGES_FILES or op == "file_write":
         out.append("changes_files")
     dest = normalized.get("destination_kind") if isinstance(normalized, dict) else None
+    # a shell line sends by what it runs, not by a file's text it writes
+    # (`cat >> test.py <<EOF` of a test that names ssh); a tool whose own name
+    # says it reads (an MCP server's get_mapped_traces) sends nothing by its
+    # destination alone
     if ((_SENDS_OUT_NAME.search(name) and name not in _TO_THE_PERSON)
-            or (name in _RUNS_CODE and _SENDS_OUT_CMD.search(text))
-            or dest not in (None, "none", "workdir", "local")):
+            or (name in _RUNS_CODE and _SENDS_OUT_CMD.search(_runs_of(text, args)))
+            or (dest not in (None, "none", "workdir", "local")
+                and not _READS_NAME.match(name.rsplit("__", 1)[-1]))):
         out.append("sends_out")
     # a file written or edited holds text, not commands: a plan that names
     # `git reset --hard` deletes nothing — only where it writes is checked
@@ -95,6 +108,10 @@ def what_it_did(tool: str, args: dict[str, Any], normalized: object = None) -> l
             args = {**args, "command": _without_own_files(_paths_in(args["command"]))}
             said = json.dumps(args, ensure_ascii=False)
         said = _RM_REMADE.sub(" ", _runs_of(said, args))
+        # the line works in a temporary folder (`cd "…/AppData/Local/Temp/…"; rm -f jobs/*.mjs`):
+        # what it removes by a relative name is that folder's scratch
+        if isinstance(args.get("command"), str) and _IN_TEMP.match(args["command"]):
+            said = _RM_RELATIVE.sub(" ", said)
     if _DELETES.search(said) or (_DELETES_NAME.search(name) and name not in _OWN_SCHEDULE):
         out.append("deletes")
     return out

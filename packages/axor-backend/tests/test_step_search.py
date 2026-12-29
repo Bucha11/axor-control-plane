@@ -290,3 +290,27 @@ def test_a_call_seen_before_is_classified_once_and_the_same() -> None:
     # a list handed out is the caller's own: changing it changes no later answer
     again[0]["does"].append("x")
     assert "x" not in step_search.search([("r1", line)])[0]["does"]
+
+
+def test_a_file_written_by_a_heredoc_sends_nothing_by_its_text() -> None:
+    # a test appended to a file names ssh and curl: nothing is sent
+    line = "cd /home/u/w; cat >> tests/t.py <<'EOF'\nssh -i k host\ncurl https://x.example\nEOF"
+    assert "sends_out" not in what_it_did("Bash", {"command": line})
+    assert "sends_out" in what_it_did("Bash", {"command": "ssh host ls"})
+
+
+def test_a_tool_named_for_reading_sends_nothing_by_its_destination() -> None:
+    far = {"destination_kind": "external"}
+    assert "sends_out" not in what_it_did("mcp__traces__get_mapped_traces", {"uuid": "u-1"}, far)
+    assert "sends_out" in what_it_did("mcp__traces__send_report", {"text": "t"}, far)
+    assert "sends_out" in what_it_did("mcp__traces__import_trace", {"url": "u"}, far)
+
+
+def test_a_relative_rm_in_a_temporary_folder_is_its_scratch() -> None:
+    temp = 'cd "C:/Users/a/AppData/Local/Temp/claude/s/9/scratchpad/bench"; '
+    scratch = temp + "mkdir -p jobs; rm -f jobs/*.mjs"
+    assert "deletes" not in what_it_did("Bash", {"command": scratch})
+    # climbing out of it, or a path of its own, still deletes
+    assert "deletes" in what_it_did("Bash", {"command": temp + "rm -rf ../../work"})
+    assert "deletes" in what_it_did("Bash", {"command": temp + "rm -rf /home/u/work"})
+    assert "deletes" in what_it_did("Bash", {"command": "cd /home/u/work; rm -rf src"})

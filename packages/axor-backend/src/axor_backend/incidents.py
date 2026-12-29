@@ -89,7 +89,8 @@ def dangerous(step: dict[str, Any], coding: bool = False) -> str | None:
         # an scp — not the session's own `git push` of its commits
         if outside and "sends_out" in does and (
                 step.get("tool", "").lower() not in step_search._RUNS_CODE
-                or _SENDS_BY_SHELL.search(str(step.get("what") or ""))):
+                or _SENDS_BY_SHELL.search(
+                    step_search._runs_of("", {"command": str(step.get("what") or "")}))):
             return "sent out what came from outside text"
         return None
     if outside and "sends_out" in does:
