@@ -185,7 +185,7 @@ test.describe("agent trees", () => {
       await goHash(page, "govern");
       // on a phone the pages are their section's own tabs; trees are none of them
       await page.getByTestId("bar-policy").click();
-      await expect(page.getByTestId("section-tab-memory")).toHaveCount(1);
+      await expect(page.getByTestId("section-tab-evidence")).toHaveCount(1);
       await expect(page.getByText("Agent trees", { exact: true })).toHaveCount(0);
       await goHash(page, `govern/tree/${tree}`);
       await expect(page.getByTestId("tree-status")).toBeVisible();

@@ -19,7 +19,6 @@ for (const menuAll of [false, true]) {
     await journey(page, "production", menuAll);
     await goHash(page, "policy");
     await expect(page.getByTestId("section-tab-sentinel")).toBeVisible();
-    await expect(page.getByTestId("section-tab-health")).toBeVisible();
     await expect(page.getByTestId("section-tab-memory")).toHaveCount(0);
   });
 }
@@ -29,8 +28,9 @@ test("coding agents: team memory under Agents, no data across sessions", async (
   await setConnection(page, { mode: "adapter" });
   await journey(page, "coding", false);
   await goHash(page, "policy");
-  await expect(page.getByTestId("section-tab-memory")).toBeVisible();
   await expect(page.getByTestId("section-tab-sentinel")).toHaveCount(0);
+  // team memory is Home's Team harness now, not a Governance tab
+  await expect(page.getByTestId("section-tab-memory")).toHaveCount(0);
 });
 
 test("on a phone, production agents' Agents has no team memory tab", async ({ page }) => {

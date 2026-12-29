@@ -51,9 +51,9 @@ test("the tabs by keyboard: arrows, Home and End move along them", async ({ page
   await expect(page).toHaveURL(/#\/evidence$/);
   await expect(page.getByTestId("section-tab-evidence")).toBeFocused();
   await page.keyboard.press("End");
-  await expect(page).toHaveURL(/#\/health$/);
+  await expect(page).toHaveURL(/#\/sentinel$/);
   await page.waitForLoadState("networkidle");
-  await expect(page.getByTestId("section-tab-health")).toBeFocused();
+  await expect(page.getByTestId("section-tab-sentinel")).toBeFocused();
   await page.keyboard.press("Home");
   await expect(page).toHaveURL(/#\/policy$/);
 });
@@ -95,7 +95,7 @@ test("on a phone Governance's count is in sight: Incidents, with its number, is 
   // answered here, not passed through: the pages below move on before a fetched reply is read
   await page.route("**/v1/incidents?*", (r) => r.fulfill({ json: {
     new: { made_up: 0, workaround: 23, would_refuse: 0, refused: 0 }, needs_a_look: 23, items: [] } }));
-  for (const at of ["policy", "evidence", "memory"]) {
+  for (const at of ["policy", "evidence"]) {
     await goHash(page, at);
     // the page open is never past the row's edge
     await expect(page.getByTestId(`section-tab-${at}`)).toBeInViewport({ ratio: 1 });

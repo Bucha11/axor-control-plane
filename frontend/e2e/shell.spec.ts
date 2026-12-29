@@ -131,13 +131,17 @@ test.describe("shell", () => {
     // a page of several is its tab, selected; Agents is Fleet's only page
     const cases: [string, string][] = [
       ["eval", "section-tab-chaos"], ["replay", "section-tab-explain"], ["regression", "section-tab-prevent"],
-      ["control", "side-fleet"], ["health", "section-tab-health"], ["config-builder", "section-tab-policy"],
+      ["control", "side-fleet"], ["health", "page-health"], ["config-builder", "section-tab-policy"],
       ["get-started", ""],
     ];
     for (const [hash, active] of cases) {
       await goHash(page, hash);
       if (hash === "get-started") {
         await expect(page.getByText(/What tools does your agent use\?/)).toBeVisible();
+      } else if (active === "page-health") {
+        // context health is a page of Home's Team harness now, with no tab of its own
+        await expect(page).toHaveURL(/#\/health$/);
+        await expect(page.getByTestId("section-tab-health")).toHaveCount(0);
       } else if (active.startsWith("side-")) {
         await expect(page.getByTestId(active)).toHaveAttribute("aria-current", "page");
       } else {
