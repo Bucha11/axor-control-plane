@@ -1502,6 +1502,36 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await page.unroute("**/v1/remote/hosts/*/send");
   });
 
+  test("a plane that restarted knows no laptop yet: the laptop stays as it was, not offline and empty", async ({ page }) => {
+    test.setTimeout(60_000);
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    let down = false;
+    let asked = 0;
+    await page.route((url) => url.pathname.startsWith("/v1/"), (r) => (down
+      ? r.fulfill({ status: 502, contentType: "text/html", body: "<html>502 Bad Gateway</html>" }) : r.fallback()));
+    await page.goto("/#/sessions");
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("real")], terminals: ["tmux"] }));
+    await expect(page.getByTestId("session-row-real")).toBeVisible();
+    down = true;
+    await expect(page.getByTestId("plane-away")).toContainText("Axor is updating");
+    await expect(page.getByTestId("session-row-real")).toBeVisible();
+    // up again, with nothing in its memory: the feed says so
+    plane.host = { ...plane.host, online: false, last_seen: null, devices: [], terminals: [] };
+    await page.route("**/v1/remote/hosts", (r) => { asked += 1; return r.fallback(); });
+    await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 1, reset: true } }), { times: 1 });
+    down = false;
+    await expect(page.getByTestId("plane-away")).toBeHidden();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    const host = page.getByTestId(`sessions-host-${M}`);
+    await expect(page.getByTestId("session-row-real")).toBeVisible();
+    await expect(host).toContainText("online");
+    await expect(host).not.toContainText("offline");
+    // a laptop that does not come back is said offline soon after
+    await expect(host).toContainText("offline", { timeout: 25_000 });
+  });
+
   test("a table reads as a table: its columns line up, a wide one scrolls in its own box", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });

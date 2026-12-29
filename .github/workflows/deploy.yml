@@ -112,6 +112,13 @@ jobs:
           [ -n "$AXOR_TAG_IN" ] && sed -i "s/^AXOR_TAG=.*/AXOR_TAG=$AXOR_TAG_IN/" .env
           [ -n "$LAB_TAG_IN" ] && sed -i "s/^LAB_TAG=.*/LAB_TAG=$LAB_TAG_IN/" .env
           docker compose pull
+          # One at a time, each up before the next: a plain `up` took the
+          # console down with the plane (35-45 s of 502 on every release, no
+          # page to say why). The frontend is last: its nginx looks the others'
+          # addresses up as it starts.
+          for s in identity proxy backend frontend; do
+            docker compose up -d --no-deps --wait --wait-timeout 180 "$s"
+          done
           docker compose up -d --remove-orphans
           docker image prune -f
           # the stack is up already: a failed cleanup does not fail the deploy
