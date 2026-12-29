@@ -177,45 +177,6 @@ test("Factory: work from T3 Code says so on the board and in the item", async ({
   await expect(page.getByTestId("factory-issue-source")).toHaveText("from T3 Code");
 });
 
-test("Factory settings: Engines are signed with the rest, Legion's words once it is ticked", async ({ page, request }) => {
-  const slug = uniqueNode("set").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
-  const repo = `acme/${slug}`;
-  await coding(page);
-  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop", repo_label: "",
-    agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
-    repos: [{ path: "/home/ada/shop", label: repo, skills: [] }] }] } }));
-  await page.route("**/v1/factory", (r) => r.fulfill({ json: { boards: [] } }));
-  await goHash(page, "factory");
-  await page.getByTestId("swarm-build-pick").selectOption({ label: repo });
-  // work from Orca, bb and the like is not the factory's: nothing to tick
-  await expect(page.getByTestId("factory-sec-outside")).toHaveCount(0);
-
-  const engines = page.getByTestId("factory-sec-engines");
-  await engines.locator("summary").click();
-  await page.getByTestId("factory-engine-gnomish").check();
-  await expect(page.getByTestId("factory-legion-words")).toHaveCount(0);
-  await page.getByTestId("factory-engine-legion").check();
-  await expect(page.getByTestId("factory-legion-words")).toHaveText(
-    "Legion runs on API keys, not your subscription. The task and the repository's files go to your Hugging Face dataset. It has no licence, and it changes without warning.");
-  await expect(page.getByTestId("factory-on")).toBeDisabled();             // its dataset first
-  await page.getByTestId("factory-legion-harness").selectOption("codex");
-  await page.getByTestId("factory-legion-model").fill("gpt-5");
-  await page.getByTestId("factory-legion-dataset").fill("ada/axor-tasks");
-  await page.getByTestId("factory-command-add").click();
-  await page.getByTestId("factory-command-name-0").fill("My Agent");
-  await page.getByTestId("factory-command-run-0").fill("./bin/agent --fast");
-  await expect(page.getByText("give each command a short name")).toBeVisible();
-  await page.getByTestId("factory-command-name-0").fill("my-agent");
-  await expect(engines.locator("summary")).toContainText("Gnomish, Legion, my-agent");
-  await page.getByTestId("factory-on").click();
-  await expect(page.getByTestId("factory-sent")).toContainText(`axor-wrap keys sign factory-acme-${slug}`);
-  const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-${slug}`)).json()).requests.slice(-1);
-  expect(asked.settings).not.toHaveProperty("outside");
-  expect(asked.settings.engines).toEqual({ gnomish: { on: true },
-    legion: { on: true, harness: "codex", model: "gpt-5", inference: "", dataset: "ada/axor-tasks" },
-    "my-agent": { on: true, command: "./bin/agent --fast" } });
-});
-
 test("Factory settings: a repository that hands nothing to or from your tools signs none of it", async ({ page, request }) => {
   const slug = uniqueNode("plain").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
   const repo = `acme/${slug}`;
@@ -226,6 +187,9 @@ test("Factory settings: a repository that hands nothing to or from your tools si
   await page.route("**/v1/factory", (r) => r.fulfill({ json: { boards: [] } }));
   await goHash(page, "factory");
   await page.getByTestId("swarm-build-pick").selectOption({ label: repo });
+  // your tools are connected in Tools and work there: Factory offers none of them
+  await expect(page.getByTestId("factory-sec-outside")).toHaveCount(0);
+  await expect(page.getByTestId("factory-sec-engines")).toHaveCount(0);
   await page.getByTestId("factory-on").click();
   await expect(page.getByTestId("factory-sent")).toBeVisible();
   const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-${slug}`)).json()).requests.slice(-1);

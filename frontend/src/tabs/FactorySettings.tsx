@@ -6,7 +6,7 @@
 // hand work to (engines) are two groups of the same settings
 // (docs/outside-tools-v0.1.md §4, §11), sent only once they are set.
 import { useState } from "react";
-import { api, type FactoryEngines, type FactoryMode, type FactorySettings as S, type FactoryWay } from "../api";
+import { api, type FactoryMode, type FactorySettings as S, type FactoryWay } from "../api";
 import { C, MONO, btnPrimary, btnSecondary } from "../theme";
 import { rowLine, rowsCard } from "../components/Look";
 import { Check, Field, RAW, Where, input, rememberCheck, type Work } from "./SwarmBuild";
@@ -37,13 +37,8 @@ export const WAYS: [FactoryMode, string, string][] = [
   ["swarm", "Swarm", "One agent leads: it cuts the work, starts others, here or on a colleague's computer you added, and tells them what it learns. Another reviews the whole. It needs a ceiling of tokens. For big issues, or where a mistake is dear."]];
 const LEAST = 100_000;        // tokens a swarm is signed (axor-wrap's factory_settings.LEAST)
 const ALL: FactoryWay[] = ["single", "tree", "swarm"];
-const HARNESS = ["claude-code", "codex", "pi"] as const;
-const DATASET = /^[A-Za-z0-9_.-]{1,96}\/[A-Za-z0-9_.-]{1,96}$/;
 /** §11.3: said before Legion can be turned on. */
 export const LEGION_WORDS = "Legion runs on API keys, not your subscription. The task and the repository's files go to your Hugging Face dataset. It has no licence, and it changes without warning.";
-type Command = { name: string; command: string };
-const commandsOf = (e: FactoryEngines): Command[] => Object.entries(e).flatMap(([name, v]) =>
-  name !== "gnomish" && name !== "legion" && v?.command !== undefined ? [{ name, command: v.command }] : []);
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Millions as a person types them: 1.5 is 1 500 000; empty is no ceiling. */
@@ -117,29 +112,18 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
   const set = (next: Partial<S>) => setS((was) => ({ ...was, ...next }));
   const [who, setWho] = useState(s.who.join(", "));
   const [caps, setCaps] = useState({ issue: millions(s.tokens_issue), day: millions(s.tokens_day) });
-  // from your tools, and to them: as they were signed, else the defaults
-  const was = settings.engines ?? {};
-  const [gnomish, setGnomish] = useState(!!was.gnomish?.on);
-  const [legion, setLegion] = useState({ on: false, harness: "claude-code" as (typeof HARNESS)[number], model: "", inference: "", dataset: "", ...was.legion });
-  const [commands, setCommands] = useState<Command[]>(commandsOf(was));
-  const engines = (): FactoryEngines => ({
-    ...(gnomish || was.gnomish ? { gnomish: { on: gnomish } } : {}),
-    ...(legion.on || was.legion ? { legion } : {}),
-    ...Object.fromEntries(commands.map((c) => [c.name, { on: true, command: c.command.trim() }])) });
+  // your tools (Orca, Gnomish, an engine of your own) are connected in Tools and
+  // work there, Axor governing: the factory signs none of it, and keeps the
+  // engines Tools set as they are
   const full = (): S => {
-    const e = engines();
-    // work from Orca, bb and the like is not the factory's: none is signed
     const { outside: _gone, ...rest } = s;
-    return { ...rest, ...(Object.keys(e).length || settings.engines ? { engines: e } : {}) };
+    return { ...rest, ...(settings.engines ? { engines: settings.engines } : {}) };
   };
-  const names = commands.map((c) => c.name);
   const auto = s.mode === "auto", other = s.agent.runtime === "codex" ? "claude-code" : "codex";
   const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository"
     : s.tokens_issue < LEAST && (s.mode === "swarm" || (auto && s.ways.includes("swarm"))) ? "a swarm needs a ceiling: tokens an issue, 0.1 million or more, under Limits"
     : !s.label.trim() ? "name the label" : s.hours && (!s.hours.days.length || s.hours.from === s.hours.to) ? "the hours hold no time"
-    : legion.on && !DATASET.test(legion.dataset.trim()) ? "name Legion's dataset: you/name"
-    : commands.some((c, i) => !ENGINE_NAME.test(c.name) || ["gnomish", "legion"].includes(c.name) || names.indexOf(c.name) !== i) ? "give each command a short name: a-z, 0-9, - and _"
-    : commands.some((c) => !c.command.trim()) ? "say each engine's command" : null;
+    : null;
   return (
     <div data-testid="factory-settings">
       {fixed ? <p style={{ fontSize: 15, fontWeight: 600, margin: "14px 0 0" }}>{work.repo}</p>
@@ -223,38 +207,6 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
                   background: on ? C.steel : "none", color: on ? "#fff" : C.text }}>{d}</button>); })}</div></>}
       </Section>
 
-      <Section testId="factory-sec-engines" title="Engines" now={[gnomish && "Gnomish", legion.on && "Legion", ...names].filter(Boolean).join(", ") || "none"}>
-        <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "0 0 4px" }}>A lead may give a piece to one of these. Axor's check takes or refuses what comes back.</p>
-        <Tick testId="factory-engine-gnomish" label="Gnomish" hint="Runs in its own container." on={gnomish} onChange={setGnomish} />
-        <div data-testid="factory-legion" style={{ borderTop: rowLine, marginTop: 6, paddingTop: 6 }}>
-          <Tick testId="factory-engine-legion" label="Legion" hint="Runs on API keys, and sends the task to a dataset of yours." on={legion.on} onChange={(on) => setLegion({ ...legion, on })} />
-          {legion.on && <p data-testid="factory-legion-words" style={{ fontSize: 13, color: C.amber, lineHeight: 1.5, margin: "4px 0 0" }}>{LEGION_WORDS}</p>}
-          {legion.on && <div style={two}>
-            <Field label="Harness"><select data-testid="factory-legion-harness" style={input} value={legion.harness}
-              onChange={(e) => setLegion({ ...legion, harness: e.target.value as (typeof HARNESS)[number] })}>
-              {HARNESS.map((h) => <option key={h} value={h}>{h}</option>)}</select></Field>
-            <Field label="Model"><input {...RAW} data-testid="factory-legion-model" style={input} value={legion.model} onChange={(e) => setLegion({ ...legion, model: e.target.value.trim() })} /></Field>
-            <Field label="Inference"><input {...RAW} data-testid="factory-legion-inference" style={input} value={legion.inference} onChange={(e) => setLegion({ ...legion, inference: e.target.value.trim() })} /></Field>
-            <Field label="Dataset" hint="A private one of yours."><input {...RAW} data-testid="factory-legion-dataset" style={input} value={legion.dataset} placeholder="you/axor-tasks"
-              onChange={(e) => setLegion({ ...legion, dataset: e.target.value.trim() })} /></Field>
-          </div>}
-        </div>
-        <div style={{ borderTop: rowLine, marginTop: 6, paddingTop: 6 }}>
-          <p style={{ fontSize: 14, fontWeight: 600, margin: "8px 0 0" }}>Commands</p>
-          <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "2px 0 0" }}>A program of your own a lead may give a piece to.</p>
-          {commands.map((c, i) => (
-            <div key={i} data-testid={`factory-command-${i}`} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2fr) auto", gap: 8, marginTop: 8, alignItems: "center" }}>
-              <input {...RAW} aria-label="engine name" data-testid={`factory-command-name-${i}`} style={input} value={c.name} placeholder="name"
-                onChange={(e) => setCommands(commands.map((x, k) => k === i ? { ...x, name: e.target.value.trim().toLowerCase() } : x))} />
-              <input {...RAW} aria-label="engine command" data-testid={`factory-command-run-${i}`} style={{ ...input, fontFamily: MONO }} value={c.command} placeholder="./my-agent"
-                onChange={(e) => setCommands(commands.map((x, k) => k === i ? { ...x, command: e.target.value } : x))} />
-              <button type="button" aria-label={`remove ${c.name || "this command"}`} style={btnSecondary({ padding: "6px 12px", minHeight: 36 })}
-                onClick={() => setCommands(commands.filter((_, k) => k !== i))}>Remove</button>
-            </div>))}
-          <button type="button" data-testid="factory-command-add" style={btnSecondary({ marginTop: 10, padding: "6px 12px", minHeight: 36, fontSize: 14 })}
-            onClick={() => setCommands([...commands, { name: "", command: "" }])}>Add a command</button>
-        </div>
-      </Section>
 
       <div style={{ borderTop: rowLine, paddingTop: 16 }}>
         <p style={{ fontSize: 14, color: missing ? C.amber : C.mut, margin: "0 0 10px" }}>{missing ?? "Your computer says it in its own words, and you sign once."}</p>
