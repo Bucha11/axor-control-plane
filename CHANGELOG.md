@@ -5,7 +5,7 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.160 — 2026-12-30
 
 ### Changed
 
@@ -15,6 +15,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Fixed
 
 - **A release signs nobody out.** An access token that ran out while the login service restarted took its 502 for a refusal and ended the session; it is asked again now.
+
+## 0.7.159 — 2026-12-30
+
+### Fixed
+
+- **Simpler pages.** Skill evals, team memory and context health are on Home now, in one Team harness card. Shared work links to pair coding instead of a second card. Inbox says it is counting while today's numbers load. A new session offers only the agents the computer has and is signed in to; its Start button spins until the session opens, and says why when it is grey. A recipe run opens its own page once the computer starts it, and Home keeps a day's finished tree runs, so their result (what changed, which attempt was kept) is a tap away on a phone. Factory no longer has its own sections for Orca, bb, Gnomish and the like: you connect those in Tools.
 
 ## 0.7.158 — 2026-12-29
 
