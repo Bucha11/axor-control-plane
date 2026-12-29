@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.157 — 2026-12-29
+
+### Fixed
+
+- **Fewer false "dangerous call" cards from coding sessions.** A relative `rm` after a `cd` into a temporary folder is that folder's scratch, not a deletion; a tool whose name says it reads (`get_`, `list_`, `search_`…) sends nothing by its destination alone; and the text a heredoc writes to a file (a test that names `ssh`) is no command that sends.
+
 ## 0.7.156 — 2026-12-29
 
 ### Fixed
