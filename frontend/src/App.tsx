@@ -55,6 +55,7 @@ import Inbox from "./tabs/Inbox";
 import { sessionNode, useNeedsYou } from "./needsYou";
 import AllowAsk from "./tabs/AllowAsk";
 import MobileNav, { BAR_HEIGHT, openMenu } from "./components/MobileNav";
+import { PLANE_AWAY_MS, usePlaneAway } from "./planeAway";
 import { useRemote, useRemoteFeed } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
 
@@ -334,6 +335,7 @@ export default function App() {
       {welcome && signedInAs && <SignedUpNote onDismiss={() => setWelcome(false)} />}
       <GuestSession invite={key === "invite"} />
       <Offline />
+      <PlaneAway />
       <PageCoach page={key === "govern" ? ((head === "govern" || head === "control") && !runIdParam ? "agents" : head === "memory" ? "memory" : "")
         : key} journey={menu.journey} />
       <AuthReturn />
@@ -935,6 +937,28 @@ function Offline() {
       maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
       border: `1px solid ${C.amber}`, borderRadius: 12, padding: "8px 12px" }}>
       you are offline — nothing is sent until the connection is back
+    </div>
+  );
+}
+
+/** The plane does not answer: once, for the whole page (planeAway.ts). */
+function PlaneAway() {
+  const { away, since } = usePlaneAway();
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    setLong(false);
+    if (!away) return;
+    const t = window.setTimeout(() => setLong(true), Math.max(0, since + PLANE_AWAY_MS - Date.now()));
+    return () => window.clearTimeout(t);
+  }, [away, since]);
+  if (!away || !navigator.onLine) return null;      // offline is said above
+  return (
+    <div data-testid="plane-away" role="status" style={{
+      maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.text,
+      border: `1px solid ${C.line}`, background: C.panel, borderRadius: 12, padding: "8px 12px" }}>
+      {long ? "Axor has not answered for a while — still trying. "
+        : away === "updating" ? "Axor is updating, back in about a minute. " : "No connection to Axor — reconnecting. "}
+      <span style={{ color: C.dim }}>Your agents keep working; this page catches up by itself.</span>
     </div>
   );
 }

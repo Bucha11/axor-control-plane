@@ -5,6 +5,17 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.160 — 2026-12-30
+
+### Changed
+
+- **A new version going out is said once, calmly.** While the plane restarts the page stays as it was under one line ("Axor is updating, back in about a minute"), its reads wait and load by themselves, and a page opened just then says the same instead of a bare 502. A laptop is not shown offline and empty while the restarted plane waits to hear from it.
+- **A release takes the console down for less.** The deploy replaces one service at a time and the console's own page last, and the backend no longer waits 10 seconds for open long polls as it stops.
+
+### Fixed
+
+- **A release signs nobody out.** An access token that ran out while the login service restarted took its 502 for a refusal and ended the session; it is asked again now.
+
 ## 0.7.159 — 2026-12-30
 
 ### Fixed

@@ -17,6 +17,7 @@ import { create } from "zustand";
 import { api } from "./api";
 import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemotePrompt, RemoteSession, RemoteStatus } from "./api";
 import { defaultDeviceLabel } from "./deviceLabel";
+import { PLANE_AWAY_MS, planeJustBack } from "./planeAway";
 import * as remoteCrypto from "./remoteCrypto";
 
 /** A pair key made this long ago whose device the machine still does not list
@@ -92,6 +93,9 @@ function noteDowngrade(machineId: string): void {
   useRemote.setState((st) => (st.downgraded[machineId] ? {} : { downgraded: { ...st.downgraded, [machineId]: true } }));
 }
 
+/** How long after a restart of the plane a laptop has to report again. */
+const LAPTOPS_BACK_MS = 20_000;
+
 export function loadRemoteHosts(): void {
   api.remoteHosts()
     .then(async (r) => {
@@ -101,9 +105,17 @@ export function loadRemoteHosts(): void {
       // the plane cannot read a sealed machine's sessions: keep the ones it
       // sent this device (decrypted from the feed). For a machine this
       // browser holds a key for, the plane's list is never taken.
+      // A plane that restarted has heard from no laptop yet: for a moment a
+      // machine stays as it was here, not "offline" with nothing in it
+      const fresh = planeJustBack(LAPTOPS_BACK_MS);
+      if (fresh && r.hosts.some((h) => !h.last_seen)) setTimeout(loadRemoteHosts, LAPTOPS_BACK_MS);
       useRemote.setState((st) => ({
         hostsError: null,
-        hosts: r.hosts.map((h, i) => {
+        hosts: r.hosts.map((got, i) => {
+          const was = fresh && !got.last_seen ? st.hosts?.find((p) => p.machine_id === got.machine_id) : undefined;
+          const h = was ? { ...got, online: was.online, last_seen: was.last_seen,
+            sessions: got.sessions.length ? got.sessions : was.sessions,
+            devices: got.devices?.length ? got.devices : was.devices } : got;
           const old = h.sealed || keyed[i] ? st.hosts?.find((p) => p.machine_id === h.machine_id) : undefined;
           if (keyed[i]) {
             return { ...h, sealed: true, sessions: old?.sessions ?? [], folders: old?.folders,
@@ -338,7 +350,6 @@ async function uploadFiles(machineId: string, session: string, k: string, key: s
 // the plane restarting (a deploy: its proxy says 502 for half a minute) or the
 // phone between networks — not a refusal: said again, quietly, for a while
 const PLANE_AWAY = /\b50[234]\b|bad gateway|service unavailable|gateway time-?out|failed to fetch|networkerror|load failed|network connection was lost/i;
-export const PLANE_AWAY_MS = 90_000;
 
 /** ``send()`` again while the plane is away, for up to PLANE_AWAY_MS — safe
  *  for a message: the laptop types its id (`mid`) once. */

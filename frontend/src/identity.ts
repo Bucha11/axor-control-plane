@@ -6,6 +6,8 @@
 // still pasted in Settings and keep working. The base URL is VITE_IDENTITY_URL
 // (default `/identity`, so a reverse proxy can host identity on one origin).
 
+import { PLANE_AWAY_MS } from "./planeAway";
+
 export const IDENTITY_BASE = (import.meta.env.VITE_IDENTITY_URL ?? "/identity").replace(/\/$/, "");
 
 export interface Session {
@@ -58,8 +60,10 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   try {
     payload = text ? JSON.parse(text) : {};
   } catch {
-    // An HTML page here means nothing is proxying the identity service.
-    throw new IdentityError(resp.status, "cannot reach the identity service");
+    // An HTML page here means nothing is proxying the identity service, or it
+    // restarts (a new version going out).
+    throw new IdentityError(resp.status, [502, 503, 504].includes(resp.status)
+      ? "Axor is updating — try again in a minute" : "cannot reach the identity service");
   }
   if (!resp.ok) {
     // FastAPI validation errors carry a list of {loc, msg}; show the messages.
@@ -149,13 +153,22 @@ export function verifyEmail(token: string): Promise<{ email: string }> {
 /** Exchange a refresh token for a new access token, rotating it. Returns the
  * new session, or null if the refresh token is no longer valid. */
 export async function refresh(refreshToken: string, refused?: (why: string) => void): Promise<Session | null> {
-  try {
-    return await post<Session>("/v1/refresh", { refresh_token: refreshToken });
-  } catch (e) {
-    // the service's reason, when it gave one ("you are no longer a member of
-    // Acme" — QA-154); not for a network failure
-    if (refused && e instanceof IdentityError && e.status === 401) refused(e.message);
-    return null;
+  const until = Date.now() + PLANE_AWAY_MS;
+  for (;;) {
+    try {
+      return await post<Session>("/v1/refresh", { refresh_token: refreshToken });
+    } catch (e) {
+      // the login service restarting (a new version going out) or out of reach
+      // refused nothing: taken for a refusal, it signed the person out
+      if (e instanceof IdentityError && [0, 502, 503, 504].includes(e.status) && Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 2_000));
+        continue;
+      }
+      // the service's reason, when it gave one ("you are no longer a member of
+      // Acme" — QA-154); not for a network failure
+      if (refused && e instanceof IdentityError && e.status === 401) refused(e.message);
+      return null;
+    }
   }
 }
 

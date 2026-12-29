@@ -12,6 +12,7 @@ import {
 import type { ApiEnv, ErrorWords, KernelEvent, PairControl, PairNote, PairStep, Signer, Transport } from "@axor/client";
 import * as opKey from "./opKey";
 import { IDENTITY_BASE, refresh, switchOrg } from "./identity";
+import { fetchPlane } from "./planeAway";
 import { useApp } from "./store";
 import { track } from "./funnel";
 import { scopeWords } from "./refusal";
@@ -78,7 +79,7 @@ async function af(path: string, init: RequestInit = {}, retried = false): Promis
   }
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const resp = await fetch(path, { ...init, headers });
+  const resp = await (path.startsWith("/v1/") ? fetchPlane : fetch)(path, { ...init, headers });
   if (resp.status === 401 && !retried && (await refreshSession(token))) {
     return af(path, init, true);
   }
