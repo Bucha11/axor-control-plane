@@ -5,7 +5,7 @@
 // Shared work is pair sessions they opened or were let into and their own jobs
 // on the team's runners. A teammate's session is never listed here.
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Code, Database, Layers, Lock, Network, Play, Plus, Puzzle, ShieldCheck, SquareTerminal, Users, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Code, Database, FlaskConical, HeartPulse, Layers, Lock, Network, Play, Plus, Puzzle, ShieldCheck, SquareTerminal, Users, Workflow } from "lucide-react";
 import { isCodingNode, isUnclaimedNode } from "@axor/client";
 import { api, type MachineJob, type RemoteSession } from "../api";
 import { useRemote } from "../remoteStore";
@@ -60,10 +60,7 @@ export default function HomeConnected({ coding, production = !coding }: { coding
             <HandoffsCard />
           </div>
           {/* the ways to shared work, as on coding's Home; Governance is on the menu */}
-          <div className="home-pair">
-            <TeamRunners />
-            <PairCoding />
-          </div>
+          <TeamRunners />
           <NeedsInput />
           <TeamKnowledge />
         </div>
@@ -72,10 +69,7 @@ export default function HomeConnected({ coding, production = !coding }: { coding
           <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
             <MyWork />
             <SharedWork coding />
-            <div className="home-pair">
-              <TeamRunners />
-              <PairCoding />
-            </div>
+            <TeamRunners />
           </div>
           <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
             <ReadyToPair />
@@ -94,6 +88,7 @@ export default function HomeConnected({ coding, production = !coding }: { coding
             <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
               <NeedsInput />
               <HandoffsCard />
+              <TeamKnowledge coding={false} />
             </div>
           </div>
         </div>
@@ -193,15 +188,6 @@ function TeamRunners() {
 }
 
 /** Pair sessions open now (yours or you were let into; never the example). */
-function PairCoding() {
-  const pairs = useQuery({ queryKey: ["pairs"], queryFn: api.pairs, retry: false });
-  const n = (pairs.data?.pairs ?? []).filter((p) => !p.example).length;
-  return (
-    <SmallCard testid="home-pair-coding" icon={<Users size={20} />} title="Pair coding"
-      sub={n ? `${n} shared session${n === 1 ? "" : "s"}` : "Work with a teammate on one agent"} go="pair" />
-  );
-}
-
 function SmallCard({ testid, icon, title, sub, go }: { testid: string; icon: React.ReactNode; title: string; sub: string; go: string }) {
   return (
     <button data-testid={testid} onClick={() => navigate(go)} className="flex items-center" style={{ ...card, gap: 12,
@@ -359,6 +345,12 @@ function SharedWork({ coding }: { coding: boolean }) {
       : "Your runs on the team's runners."} testid="home-shared-work">
       {shared.length === 0 && <Empty>Nothing shared with you yet.</Empty>}
       {shared.map((x) => <div key={x.key}>{x.row}</div>)}
+      {/* pairing is shared work: its way in is here, not a card of its own */}
+      {coding && (
+        <button data-testid="home-pair-coding" onClick={() => navigate("pair")} style={{ background: "none", border: "none",
+          padding: 0, marginTop: 10, cursor: "pointer", fontFamily: SANS, fontSize: 14, color: C.steel }}>
+          Pair coding: work with a teammate on one agent →</button>
+      )}
     </Block>
   );
 }
@@ -438,21 +430,27 @@ function NeedsInput() {
 
 /** The team's skills and memory: how many, and the way to them. Skills says
  *  the same numbers as its page, and what waits to be turned on. */
-function TeamKnowledge() {
+function TeamKnowledge({ coding = true }: { coding?: boolean }) {
   const skills = useQuery({ queryKey: ["coding-skills"], queryFn: api.codingSkills, retry: false });
   const memory = useQuery({ queryKey: ["memory"], queryFn: api.memory, retry: false });
   const { machine, repo, loading } = useMachinePick("skill_check", "required");
   const pending = usePendingSkills();
   const nRepos = memory.data?.repos.length;
   return (
-    <Block title="Team knowledge" note="What every agent of the team works with." testid="home-team-knowledge">
+    <Block title="Team harness" note="What every agent of the team works with." testid="home-team-knowledge">
+      {coding && <>
       <Row icon={<Puzzle size={18} />} title="Skills" testid="home-skills"
         sub={skills.data && !loading ? skillsSummary(skills.data.team ?? [], machine, repo) : "The team's and your laptop's"}
         right={pending > 0 ? <StatusPill tone="amber" label={`${pending} to turn on`} /> : undefined}
         onClick={() => navigate("skills")} />
-      <Row icon={<Database size={18} />} title="Team memory"
+      <Row icon={<FlaskConical size={18} />} title="Skill evals" testid="home-skill-evals"
+        sub="Which skills help, and what they cost" onClick={() => navigate("skill-evals")} />
+      <Row icon={<Database size={18} />} title="Team memory" testid="home-memory"
         sub={nRepos === undefined ? "What agents remember" : `${nRepos} repositor${nRepos === 1 ? "y" : "ies"}`}
         onClick={() => navigate("memory")} />
+      </>}
+      <Row icon={<HeartPulse size={18} />} title="Context health" testid="home-health"
+        sub="Agents' context, and repairing it" onClick={() => navigate("health")} />
     </Block>
   );
 }

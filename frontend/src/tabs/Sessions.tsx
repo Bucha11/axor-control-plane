@@ -87,10 +87,6 @@ export const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
 export const AGENT_LABEL: Record<RemoteAgent, string> = {
   "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code",
 };
-// what Axor holds a Qwen Code session to, and what it does not, in one line
-export const QWEN_RULES = "Qwen Code: Axor rules are checked by its PreToolUse hooks (same as Claude Code). " +
-  "Not covered: Qwen Code's own sandbox and approval modes; a session started in YOLO mode skips Qwen's prompts " +
-  "but not Axor's rules.";
 
 /** What a session really talks to: "DeepSeek · deepseek-flash" for Claude Code on
  *  another provider (axor-wrap's presets), else the agent ("Claude Code"). */
@@ -2686,11 +2682,22 @@ export function recipeSteps(recipe: TreeRecipe, picks: Record<string, StepPick>,
 }
 
 /** Claude Code, Codex or Qwen Code, side by side. */
-function AgentPick({ value, onChange }: { value: RemoteAgent; onChange: (a: RemoteAgent) => void }) {
+/** The agents to pick from: those the machine has installed and signed in
+ *  (an account of theirs); what it does not say is not held against an agent. */
+function agentsOn(machine: Machine | undefined): RemoteAgent[] {
+  const all: RemoteAgent[] = ["claude-code", "codex", "qwen-code"];
+  const on = all.filter((a) => (!machine?.agents?.length || machine.agents.includes(a))
+    && (!machine?.accounts?.length || accountsOf(machine, a).length > 0));
+  return on.length ? on : all;
+}
+
+function AgentPick({ value, onChange, machine }: { value: RemoteAgent; onChange: (a: RemoteAgent) => void; machine?: Machine }) {
+  const list = agentsOn(machine);
+  useEffect(() => { if (!list.includes(value)) onChange(list[0]); }, [list.join(), value]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex" role="group" aria-label="agent" style={{ gap: 3, padding: 3, background: C.panel,
       border: `1px solid ${C.line}`, borderRadius: 12 }}>
-      {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
+      {list.map((a) => (
         <button key={a} onClick={() => onChange(a)} aria-pressed={value === a}
           style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
             border: "none", borderRadius: 9, padding: "6px 0", cursor: "pointer", fontFamily: SANS, fontSize: 14,
@@ -2992,7 +2999,7 @@ function NewSession({ hosts, send, access, runner }: {
               <span style={lbl}>Who does each step</span>
               {oneFamily && (
                 <>
-                  <AgentPick value={steps[0].agent} onChange={(a) => setStepPicks((all) => Object.fromEntries(
+                  <AgentPick machine={machine} value={steps[0].agent} onChange={(a) => setStepPicks((all) => Object.fromEntries(
                     steps.map((x) => [x.name, { ...all[x.name], agent: a, model: undefined, account: undefined }])))} />
                   <span data-testid="new-session-one-family" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
                     every step runs on one agent on your plan — mixing them is the paid plan
@@ -3015,12 +3022,7 @@ function NewSession({ hosts, send, access, runner }: {
           )}
           {!recipe && <div style={row}>
             <span style={lbl}>Agent</span>
-            <AgentPick value={agent} onChange={setAgent} />
-            {agent === "qwen-code" && (
-              <span data-testid="new-session-qwen-rules" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5 }}>
-                {QWEN_RULES}
-              </span>
-            )}
+            <AgentPick machine={machine} value={agent} onChange={setAgent} />
           </div>}
           <div style={{ ...row, marginTop: -4 }}>
             <div role="radiogroup" aria-label="folder" data-testid="new-session-folders"
