@@ -376,7 +376,7 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
   const host = { machine_id: M, host: "KOMPUTER", online: true, last_seen: new Date().toISOString(),
     terminals: ["console"], sealed: true, devices: [{ ...listed[0], allow_spawn: true }], sessions: [] };
   const machines = (repos: unknown[]) => ({ machines: [{ machine_id: M, host: "KOMPUTER", repo_label: "",
-    agents: ["claude-code"], yours: true, online: true, last_seen: new Date().toISOString(), jobs: ["tree_run"],
+    agents: ["claude-code", "codex", "qwen-code"], yours: true, online: true, last_seen: new Date().toISOString(), jobs: ["tree_run"],
     platform: "windows", capabilities: ["remote_sessions"], repos }] });
   const at = (cwd: string, ago: number, profile = "default") => ({ ...session(cwd.split("\\").pop()!), cwd, profile,
     updated: new Date(Date.now() - ago).toISOString() });
@@ -505,6 +505,36 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect(spawn.cwd).toBeUndefined();
   });
 
+  test("a coding menu: a queued recipe run opens its own page once the laptop starts it", async ({ page }) => {
+    await mockPlane(page, host);
+    await page.addInitScript(() => {
+      const raw = localStorage.getItem("axor-app");
+      const data = raw ? JSON.parse(raw) : { state: {}, version: 0 };
+      Object.assign(data.state, { journey: "coding" });
+      localStorage.setItem("axor-app", JSON.stringify(data));
+    });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([
+      { path: "C:\\Users\\me\\projects\\axor-api", label: "axor-api", skills: [] }]) }));
+    await page.route("**/v1/tree-recipes", (r) => r.fulfill({ json: { default: "best", mixed_ok: true, recipes: [
+      { id: "best", name: "3 attempts, keep the best", about: "three", nodes: { attempt: { agent: "claude-code" } }, builtin: true, mixed: false }] } }));
+    await page.route("**/v1/machine-jobs", (r) => r.request().method() === "POST"
+      ? r.fulfill({ json: { job_id: "j7", machine_id: M, kind: "tree_run", state: "queued", spec: {}, progress: {} } })
+      : r.fulfill({ json: { jobs: [] } }));
+    let started = false;
+    await page.route("**/v1/machine-jobs/j7", (r) => r.fulfill({ json: { job_id: "j7", machine_id: M, kind: "tree_run",
+      state: started ? "running" : "queued", spec: {}, progress: started ? { tree_run: "tree-j7" } : {} } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    await page.getByTestId("new-session-recipe").nth(1).click();
+    await page.getByTestId("new-session-folder").click();
+    await page.getByTestId("new-session-prompt").fill("fix the login page");
+    await page.getByTestId("new-session-submit").click();
+    // said above the button, where a phone shows it
+    await expect(page.getByTestId("new-session-queued")).toBeVisible();
+    started = true;
+    await expect(page).toHaveURL(/#\/govern\/tree\/tree-j7$/);
+  });
+
   test("a recipe from the list runs the task as a tree in one of the laptop's repositories", async ({ page }) => {
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([
@@ -534,7 +564,10 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await expect(page.getByTestId("new-session-folder")).toHaveCount(1);
     await page.getByTestId("new-session-folder").click();
     await expect(page.getByTestId("new-session-submit")).toBeDisabled();
+    // a grey Start says why
+    await expect(page.getByTestId("new-session-why")).toHaveText("Say what the agents should do, at the top: a recipe needs it.");
     await page.getByTestId("new-session-prompt").fill("add rate limiting");
+    await expect(page.getByTestId("new-session-why")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.getByTestId("new-session-submit").click();
     await expect(page.getByTestId("new-session-to-agents")).toBeVisible();
@@ -565,6 +598,9 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await page.getByTestId("new-session-folder").click();
     await page.getByTestId("new-session-submit").click();
     await expect(page.getByTestId("new-session-opening")).toBeVisible();
+    // the button itself spins until the session opens: the words under it may be off a phone's screen
+    await expect(page.getByTestId("new-session-submit")).toHaveText("Starting…");
+    await expect(page.getByTestId("new-session-submit")).toBeDisabled();
     await expect.poll(async () => (await spawns(plane)).length).toBe(1);
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
       at("C:\\work\\api", 60_000), { ...at("C:\\work\\api", 0), id: "new-one", title: "api" }] }));
@@ -790,7 +826,20 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await expect(page.getByTestId("session-view").getByTestId("session-backend")).toHaveText("DeepSeek · deepseek-pro");
   });
 
-  test("Qwen Code starts from the phone: its own home or a Qwen provider account, and what Axor's rules cover is said", async ({ page }) => {
+  test("New session offers only the agents the machine is signed in to", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    // Qwen Code installed, but nobody signed in to it
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
+      accounts: ACCOUNTS, account_settings: {} }] } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [at("C:\\a", 2000)] }));
+    await page.getByTestId("new-session-folder").filter({ hasText: "C:\\a" }).click();
+    const agents = page.getByRole("group", { name: "agent" }).getByRole("button");
+    await expect(agents).toHaveText([/Claude Code$/, /Codex$/]);
+  });
+
+  test("Qwen Code starts from the phone: its own home or a Qwen provider account", async ({ page }) => {
     const qwen = { id: "claude-code:provider-qwen-a1b2c3", agent: "claude-code", agents: ["claude-code", "qwen-code"],
       name: "Qwen · qwen3.7-max", standard: false,
       provider: { id: "qwen", name: "Qwen", region: "global", endpoint: "Pay-as-you-go", base_url: "" },
@@ -803,9 +852,7 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await page.goto("/#/sessions/new");
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [at("C:\\a", 2000)] }));
     await page.getByTestId("new-session-folder").filter({ hasText: "C:\\a" }).click();
-    await expect(page.getByTestId("new-session-qwen-rules")).toHaveCount(0);
     await page.getByRole("group", { name: "agent" }).getByRole("button", { name: "Qwen Code" }).click();
-    await expect(page.getByTestId("new-session-qwen-rules")).toContainText("checked by its PreToolUse hooks");
     const chips = page.getByTestId("new-session-account");
     // its own home, and the Qwen provider account (it speaks OpenAI's API too)
     await expect(chips).toHaveText(["personal", "Qwen · qwen3.7-max"]);

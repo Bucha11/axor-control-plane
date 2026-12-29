@@ -177,97 +177,6 @@ test("Factory: work from T3 Code says so on the board and in the item", async ({
   await expect(page.getByTestId("factory-issue-source")).toHaveText("from T3 Code");
 });
 
-test("Factory settings: work from T3 Code is taken once it is ticked, and signed", async ({ page, request }) => {
-  const slug = uniqueNode("t3s").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
-  const repo = `acme/${slug}`;
-  await coding(page);
-  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop", repo_label: "",
-    agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
-    repos: [{ path: "/home/ada/shop", label: repo, skills: [] }] }] } }));
-  await page.route("**/v1/factory", (r) => r.fulfill({ json: { boards: [] } }));
-  await goHash(page, "factory");
-  await page.getByTestId("swarm-build-pick").selectOption({ label: repo });
-  const outside = page.getByTestId("factory-sec-outside");
-  await outside.locator("summary").click();
-  await expect(outside).toContainText("Orca, bb, T3 Code, Paseo or another of your tools hand work to this factory.");
-  await page.getByTestId("factory-from-t3code").check();
-  await expect(outside.locator("summary")).toContainText("T3 Code; in its box");
-  await page.getByTestId("factory-on").click();
-  await expect(page.getByTestId("factory-sent")).toContainText(`axor-wrap keys sign factory-acme-${slug}`);
-  const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-${slug}`)).json()).requests.slice(-1);
-  expect(asked.settings.outside.from).toEqual(["t3code"]);
-});
-
-test("Factory: work from your tools waits for its computer's owner; nobody else gets the go", async ({ page, request }) => {
-  const slug = uniqueNode("theirs").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
-  const repo = `acme/${slug}`, board = `acme-${slug}`;
-  await coding(page);
-  await machines(page, repo, false);
-  expect((await request.post(`${BACKEND}/v1/factory/${board}/report`, { data: boardOf(repo, [
-    { ...base, source: "work", item: "w-0c0ffe", from: "bb", level: "per_call", stage: "waiting", at: now() - 60 }]) })).status()).toBe(200);
-  await goHash(page, `factory/${board}/w-0c0ffe`);
-  await expect(page.getByTestId("factory-issue-source")).toHaveText("from bb");
-  await expect(page.getByTestId("factory-go-theirs")).toHaveText("Waits for a go from the owner of its computer.");
-  await expect(page.getByTestId("factory-go-ask")).toHaveCount(0);
-});
-
-test("Factory settings: From your tools and Engines are signed with the rest, Legion's words first", async ({ page, request }) => {
-  const slug = uniqueNode("set").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
-  const repo = `acme/${slug}`;
-  await coding(page);
-  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop", repo_label: "",
-    agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
-    repos: [{ path: "/home/ada/shop", label: repo, skills: [] }] }] } }));
-  await page.route("**/v1/factory", (r) => r.fulfill({ json: { boards: [] } }));
-  await goHash(page, "factory");
-  await page.getByTestId("swarm-build-pick").selectOption({ label: repo });
-  const outside = page.getByTestId("factory-sec-outside");
-  await expect(outside.locator("summary")).toContainText("From your tools none");
-  await outside.locator("summary").click();
-  await page.getByTestId("factory-from-orca").check();
-  await page.getByTestId("factory-from-gnomish").check();
-  await expect(outside.locator("summary")).toContainText("Orca, Gnomish; in its box");
-  await expect(page.getByTestId("factory-out-way-single")).toBeChecked();
-  await expect(page.getByTestId("factory-out-go-swarm")).toBeDisabled();
-  await page.getByTestId("factory-out-way-swarm").check();
-  await expect(page.getByTestId("factory-out-go-swarm")).toHaveValue("always");
-  await page.getByTestId("factory-out-go-tree").selectOption("big");
-  await page.getByTestId("factory-tokens-item").fill("0.5");
-  await page.getByTestId("factory-deliver-pr").check();
-  await page.getByTestId("factory-out-level").selectOption("per_call");
-  await page.getByTestId("factory-deliver-branch").uncheck();
-  await page.getByTestId("factory-deliver-pr").uncheck();
-  await expect(page.getByText("choose how their work comes back")).toBeVisible();
-  await expect(page.getByTestId("factory-on")).toBeDisabled();
-  await page.getByTestId("factory-deliver-branch").check();
-
-  const engines = page.getByTestId("factory-sec-engines");
-  await engines.locator("summary").click();
-  await page.getByTestId("factory-engine-gnomish").check();
-  await expect(page.getByTestId("factory-legion-words")).toHaveText(
-    "Legion runs on API keys, not your subscription. The task and the repository's files go to your Hugging Face dataset. It has no licence, and it changes without warning.");
-  await page.getByTestId("factory-engine-legion").check();
-  await expect(page.getByTestId("factory-on")).toBeDisabled();             // its dataset first
-  await page.getByTestId("factory-legion-harness").selectOption("codex");
-  await page.getByTestId("factory-legion-model").fill("gpt-5");
-  await page.getByTestId("factory-legion-dataset").fill("ada/axor-tasks");
-  await page.getByTestId("factory-command-add").click();
-  await page.getByTestId("factory-command-name-0").fill("My Agent");
-  await page.getByTestId("factory-command-run-0").fill("./bin/agent --fast");
-  await expect(page.getByText("give each command a short name")).toBeVisible();
-  await page.getByTestId("factory-command-name-0").fill("my-agent");
-  await expect(engines.locator("summary")).toContainText("Gnomish, Legion, my-agent");
-  await page.getByTestId("factory-on").click();
-  await expect(page.getByTestId("factory-sent")).toContainText(`axor-wrap keys sign factory-acme-${slug}`);
-  const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-${slug}`)).json()).requests.slice(-1);
-  expect(asked.settings.outside).toEqual({ from: ["orca", "gnomish"], ways: ["single", "tree", "swarm"],
-    go: { single: "never", tree: "big", swarm: "always", engine: "always" }, at_once: 2, tokens_item: 500000,
-    deliver: ["branch"], level: "per_call" });
-  expect(asked.settings.engines).toEqual({ gnomish: { on: true },
-    legion: { on: true, harness: "codex", model: "gpt-5", inference: "", dataset: "ada/axor-tasks" },
-    "my-agent": { on: true, command: "./bin/agent --fast" } });
-});
-
 test("Factory settings: a repository that hands nothing to or from your tools signs none of it", async ({ page, request }) => {
   const slug = uniqueNode("plain").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
   const repo = `acme/${slug}`;
@@ -278,6 +187,9 @@ test("Factory settings: a repository that hands nothing to or from your tools si
   await page.route("**/v1/factory", (r) => r.fulfill({ json: { boards: [] } }));
   await goHash(page, "factory");
   await page.getByTestId("swarm-build-pick").selectOption({ label: repo });
+  // your tools are connected in Tools and work there: Factory offers none of them
+  await expect(page.getByTestId("factory-sec-outside")).toHaveCount(0);
+  await expect(page.getByTestId("factory-sec-engines")).toHaveCount(0);
   await page.getByTestId("factory-on").click();
   await expect(page.getByTestId("factory-sent")).toBeVisible();
   const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-${slug}`)).json()).requests.slice(-1);

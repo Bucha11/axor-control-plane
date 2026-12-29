@@ -359,7 +359,8 @@ function Today() {
     .filter((s) => s.status === "working")
     .map((s) => ({ h, s })));
   const t = fleet.data?.totals;
-  if (!working.length && !t?.runs) return null;
+  const loading = fleet.isLoading;
+  if (!working.length && !t?.runs && !loading) return null;
   const stat = (n: number, words: string) => (
     <div style={{ ...card, padding: "12px 14px", flex: 1, minWidth: 0 }}>
       <div style={{ fontSize: 22, fontWeight: 700 }}>{n}</div>
@@ -390,6 +391,15 @@ function Today() {
                 </span>
               </button>
             ))}
+          </div>
+        </>
+      )}
+      {loading && (
+        <>
+          <SectionHead>Last 24 hours</SectionHead>
+          <div data-testid="inbox-today-loading" className="flex items-center" style={{ ...card, padding: "12px 14px",
+            gap: 8, fontFamily: SANS, fontSize: 13, color: C.mut }}>
+            <Busy on /> counting the last 24 hours…
           </div>
         </>
       )}

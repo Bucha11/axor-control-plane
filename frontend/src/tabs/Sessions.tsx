@@ -87,10 +87,6 @@ export const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
 export const AGENT_LABEL: Record<RemoteAgent, string> = {
   "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code",
 };
-// what Axor holds a Qwen Code session to, and what it does not, in one line
-export const QWEN_RULES = "Qwen Code: Axor rules are checked by its PreToolUse hooks (same as Claude Code). " +
-  "Not covered: Qwen Code's own sandbox and approval modes; a session started in YOLO mode skips Qwen's prompts " +
-  "but not Axor's rules.";
 
 /** What a session really talks to: "DeepSeek · deepseek-flash" for Claude Code on
  *  another provider (axor-wrap's presets), else the agent ("Claude Code"). */
@@ -2686,11 +2682,22 @@ export function recipeSteps(recipe: TreeRecipe, picks: Record<string, StepPick>,
 }
 
 /** Claude Code, Codex or Qwen Code, side by side. */
-function AgentPick({ value, onChange }: { value: RemoteAgent; onChange: (a: RemoteAgent) => void }) {
+/** The agents to pick from: those the machine has installed and signed in
+ *  (an account of theirs); what it does not say is not held against an agent. */
+function agentsOn(machine: Machine | undefined): RemoteAgent[] {
+  const all: RemoteAgent[] = ["claude-code", "codex", "qwen-code"];
+  const on = all.filter((a) => (!machine?.agents?.length || machine.agents.includes(a))
+    && (!machine?.accounts?.length || accountsOf(machine, a).length > 0));
+  return on.length ? on : all;
+}
+
+function AgentPick({ value, onChange, machine }: { value: RemoteAgent; onChange: (a: RemoteAgent) => void; machine?: Machine }) {
+  const list = agentsOn(machine);
+  useEffect(() => { if (!list.includes(value)) onChange(list[0]); }, [list.join(), value]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex" role="group" aria-label="agent" style={{ gap: 3, padding: 3, background: C.panel,
       border: `1px solid ${C.line}`, borderRadius: 12 }}>
-      {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
+      {list.map((a) => (
         <button key={a} onClick={() => onChange(a)} aria-pressed={value === a}
           style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
             border: "none", borderRadius: 9, padding: "6px 0", cursor: "pointer", fontFamily: SANS, fontSize: 14,
@@ -2793,6 +2800,17 @@ function NewSession({ hosts, send, access, runner }: {
     const t = setTimeout(() => setAwaiting(null), RESUME_ROW_WAIT_MS);
     return () => clearTimeout(t);
   }, [awaiting]);
+  // a queued recipe run: its page opens once the machine has started it (it
+  // shows the steps, and at the end what it changed)
+  const [queuedJob, setQueuedJob] = useState<string | null>(null);
+  const queuedQ = useQuery({ queryKey: ["machine-job", queuedJob], queryFn: () => api.machineJob(queuedJob!),
+    enabled: !!queuedJob, refetchInterval: 3000 });
+  const queuedTree = queuedQ.data?.progress.tree_run;
+  useEffect(() => {
+    if (queuedTree) navigate(`govern/tree/${encodeURIComponent(queuedTree)}`);
+  }, [queuedTree]);
+  // another folder, agent or computer picked: another start, the last one's wait is over
+  useEffect(() => { setAwaiting(null); }, [folder, agent, machineId]);
   // a refusal stays until the form is changed (or closed)
   useEffect(() => setRefused(null), [machineId, agent, folder, folderName, accountPick, prompt, terminal, recipeId]);
   // another machine or agent: the account follows the settings again (a folder
@@ -2861,13 +2879,14 @@ function NewSession({ hosts, send, access, runner }: {
         if (stepAccounts) {
           for (const x of steps) if (x.account && spec.nodes[x.name]) spec.nodes[x.name].account = x.account.id;
         }
-        await api.queueTreeRun(chosen.machine_id, {
+        const job = await api.queueTreeRun(chosen.machine_id, {
           ...spec, recipe: recipe.id,
           ...(where === NEW_FOLDER ? { new_folder: folderName } : { repo: where }),
         });
         setDone(true);
         setRefused(null);
         setPrompt("");
+        setQueuedJob(job.job_id);
       } catch (e) {
         setRefused(errText(e));
         setDone(false);
@@ -2992,7 +3011,7 @@ function NewSession({ hosts, send, access, runner }: {
               <span style={lbl}>Who does each step</span>
               {oneFamily && (
                 <>
-                  <AgentPick value={steps[0].agent} onChange={(a) => setStepPicks((all) => Object.fromEntries(
+                  <AgentPick machine={machine} value={steps[0].agent} onChange={(a) => setStepPicks((all) => Object.fromEntries(
                     steps.map((x) => [x.name, { ...all[x.name], agent: a, model: undefined, account: undefined }])))} />
                   <span data-testid="new-session-one-family" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
                     every step runs on one agent on your plan — mixing them is the paid plan
@@ -3015,12 +3034,7 @@ function NewSession({ hosts, send, access, runner }: {
           )}
           {!recipe && <div style={row}>
             <span style={lbl}>Agent</span>
-            <AgentPick value={agent} onChange={setAgent} />
-            {agent === "qwen-code" && (
-              <span data-testid="new-session-qwen-rules" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5 }}>
-                {QWEN_RULES}
-              </span>
-            )}
+            <AgentPick machine={machine} value={agent} onChange={setAgent} />
           </div>}
           <div style={{ ...row, marginTop: -4 }}>
             <div role="radiogroup" aria-label="folder" data-testid="new-session-folders"
@@ -3136,23 +3150,11 @@ function NewSession({ hosts, send, access, runner }: {
               {blocked}
             </div>
           )}
-          <div className="flex flex-col" style={{ gap: 8, marginTop: 8 }}>
-            <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!!folderWrong || busy || !!blocked}
-              style={btnPrimary({ width: "100%", minHeight: 48, fontSize: 15.5,
-                opacity: folderWrong || blocked ? 0.4 : 1 })}>
-              {busy && <Loader2 size={14} className="animate-spin" />} Start
-            </button>
-          </div>
-          <LaunchRules testId="new-session-rules" />
-          {refused && (
-            <div data-testid="new-session-refused" role="alert"
-              style={{ fontFamily: SANS, fontSize: 14, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
-              {recipe ? "The run was not queued" : "The machine did not start the session"}: {refused}
-            </div>
-          )}
+          {/* what came of the last Start, above the button: under it is off a phone's screen */}
           {done && (
-            <div style={{ fontFamily: SANS, fontSize: 14, color: C.green, marginTop: 10, lineHeight: 1.6 }}>
-              {recipe ? coding ? <>Queued. The run shows under Tree runs in the list once the machine starts it.</>
+            <div style={{ fontFamily: SANS, fontSize: 14, color: C.green, marginBottom: 8, lineHeight: 1.6 }} data-testid="new-session-done">
+              {recipe ? coding ? <span className="inline-flex items-center gap-2" data-testid="new-session-queued">
+                    <Loader2 size={12} className="animate-spin" /> queued — its page opens here once the machine starts it; it stays on Home</span>
                 : <>Queued. The run shows on Agents once the machine starts it.{" "}
                 <button onClick={() => navigate("govern")} data-testid="new-session-to-agents"
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
@@ -3160,6 +3162,26 @@ function NewSession({ hosts, send, access, runner }: {
                 : awaiting ? <span className="inline-flex items-center gap-2" data-testid="new-session-opening">
                     <Loader2 size={12} className="animate-spin" /> starting — it opens here once the machine lists it</span>
                 : "Command sent. The session shows up in the list once the machine starts it."}
+            </div>
+          )}
+          {/* a grey Start says why: a recipe needs the task, a folder must be picked */}
+          {folderWrong && !blocked && !(where === NEW_FOLDER && folderName) && (
+            <div data-testid="new-session-why" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 6, lineHeight: 1.6 }}>
+              {folderWrong === "say what to do" ? "Say what the agents should do, at the top: a recipe needs it." : `To start: ${folderWrong}.`}
+            </div>)}
+          <div className="flex flex-col" style={{ gap: 8, marginTop: 8 }}>
+            {/* the button itself says it is starting, until the session opens: the words under it may be off the screen */}
+            <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!!folderWrong || busy || !!awaiting || !!blocked}
+              style={btnPrimary({ width: "100%", minHeight: 48, fontSize: 15.5, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8,
+                opacity: folderWrong || blocked ? 0.4 : 1 })}>
+              {busy || awaiting ? <><Loader2 size={16} className="animate-spin" /> Starting…</> : "Start"}
+            </button>
+          </div>
+          <LaunchRules testId="new-session-rules" />
+          {refused && (
+            <div data-testid="new-session-refused" role="alert"
+              style={{ fontFamily: SANS, fontSize: 14, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
+              {recipe ? "The run was not queued" : "The machine did not start the session"}: {refused}
             </div>
           )}
         </>
