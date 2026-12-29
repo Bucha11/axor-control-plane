@@ -24,6 +24,17 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - The swarm screens on example data: the example runs on Agents, their pages with "Swarms do not run on the plane yet", their report and the comparison, and their decisions in the Inbox. A swarm's page is its real one, from Swarms; an old link to an example opens Swarms.
 - The route builder on example data. New swarm opens the real form.
 
+## 0.7.160 — 2026-12-30
+
+### Changed
+
+- **A new version going out is said once, calmly.** While the plane restarts the page stays as it was under one line ("Axor is updating, back in about a minute"), its reads wait and load by themselves, and a page opened just then says the same instead of a bare 502. A laptop is not shown offline and empty while the restarted plane waits to hear from it.
+- **A release takes the console down for less.** The deploy replaces one service at a time and the console's own page last, and the backend no longer waits 10 seconds for open long polls as it stops.
+
+### Fixed
+
+- **A release signs nobody out.** An access token that ran out while the login service restarted took its 502 for a refusal and ended the session; it is asked again now.
+
 ## 0.7.159 — 2026-12-30
 
 ### Fixed
