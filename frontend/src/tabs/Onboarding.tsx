@@ -37,8 +37,8 @@ const TOOL_CLASSES: Record<string, { klass: ToolKlass; outside: boolean }> = {
   run_query: { klass: "READ", outside: false },
 };
 const KLASS_LABEL: { id: ToolKlass; label: string }[] = [
-  { id: "READ", label: "reads" }, { id: "WRITE", label: "changes something" },
-  { id: "EXPORT", label: "sends out" }, { id: "EXEC", label: "runs code" },
+  { id: "READ", label: "only reads" }, { id: "WRITE", label: "changes data: files, issues, its own records" },
+  { id: "EXPORT", label: "sends data out: email, chat, a webhook" }, { id: "EXEC", label: "runs code or commands" },
 ];
 
 // What `axor-proxy --demo` registers: preflight answers for these out of the box.

@@ -108,6 +108,9 @@ interface AppState {
   setPolicyNotice: (n: { kind: "read_failed" | "stale" | "not_saved"; words: string } | null) => void;
   // bumped to read the workspace's policy again
   policyLoads: number;
+  // the last save of the policy to the plane: "saving" while it is sent, the
+  // time it landed after. A page that edits it says so (there is no Save button)
+  policySave: { state: "saving" } | { state: "saved"; at: number } | null;
   reloadPolicy: () => void;
   // Guided tour position: index into TOUR (components/Tour.tsx), null = not
   // running. Persisted, so a mid-tour reload resumes where the user was.
@@ -306,6 +309,7 @@ export const useApp = create<AppState>()(
       tourRestore: null,
       tourSide: "production",
       policyNotice: null,
+      policySave: null,
       setPolicyNotice: (n) => set({ policyNotice: n }),
       policyLoads: 0,
       reloadPolicy: () => set((s) => ({ policyNotice: null, policyRead: false, policyLoads: s.policyLoads + 1 })),
