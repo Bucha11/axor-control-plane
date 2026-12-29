@@ -333,7 +333,6 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.getByTestId("factory-check").selectOption("make test");
   await page.getByTestId("factory-check").selectOption("Another command…");
   await page.getByTestId("factory-check").fill("pytest -q");
-  await expect(page.getByTestId("factory-mode-auto")).toBeChecked();
   await page.getByTestId("factory-sec-ways").locator("summary").click();
   await expect(page.getByTestId("factory-way-swarm")).toBeChecked();
   await page.getByTestId("factory-sec-limits").locator("summary").click();

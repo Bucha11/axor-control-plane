@@ -157,11 +157,11 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
       {fixed ? <p style={{ fontSize: 15, fontWeight: 600, margin: "14px 0 0" }}>{work.repo}</p>
         : <Where work={work} onChange={(next) => setWork((w) => ({ ...w, ...next, ...("check" in next ? { check: "" } : {}) }))} />}
       <Check finds testId="factory-check" work={work} onChange={(check) => setWork((w) => ({ ...w, check }))} />
-      <p style={{ fontSize: 14, fontWeight: 600, margin: "18px 0 6px" }}>How an issue is worked on</p>
-      <Choice name="mode" value={s.mode} options={WAYS} onChange={(mode) => set({ mode })} />
-      <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, margin: "8px 0 18px" }}>
-        The label <code style={{ fontFamily: MONO }}>{s.label || "…"}</code> is the go. <code style={{ fontFamily: MONO }}>axor:single</code>,{" "}
-        <code style={{ fontFamily: MONO }}>axor:tree</code> or <code style={{ fontFamily: MONO }}>axor:swarm</code> on an issue says its way instead.</p>
+      {/* no choice here: an agent reads each issue and picks its way; the issue's own label says it instead */}
+      <p data-testid="factory-mode-words" style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, margin: "14px 0 18px" }}>
+        Label an issue <code style={{ fontFamily: MONO }}>{s.label || "…"}</code> and an agent picks how to work on it.
+        To say it yourself, add <code style={{ fontFamily: MONO }}>axor:single</code>, <code style={{ fontFamily: MONO }}>axor:tree</code> or{" "}
+        <code style={{ fontFamily: MONO }}>axor:swarm</code>.</p>
 
       <Section testId="factory-sec-agents" title="Agents" now={`${s.agent.runtime}${s.agent.model ? ` ${s.agent.model}` : ""} writes, ${s.reviewer.runtime}${s.reviewer.model ? ` ${s.reviewer.model}` : ""} reviews`}>
         <Agent label="Writes" value={s.agent} onChange={(agent) => set({ agent, ...(agent.runtime === other ? { others: [] } : {}) })} />
