@@ -20,6 +20,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Removed
 
+- The swarm screens on example data: the example runs on Agents, their pages with "Swarms do not run on the plane yet", their report and the comparison, and their decisions in the Inbox. A swarm's page is its real one, from Swarms; an old link to an example opens Swarms.
 - The route builder on example data. New swarm opens the real form.
 
 ## 0.7.151 — 2026-12-28
