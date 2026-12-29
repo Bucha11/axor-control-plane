@@ -13,12 +13,13 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { lanes as L } from "@axor/client";
-import { api } from "../api";
+import { api, type RouteGate } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { rowLine, rowsCard } from "../components/Look";
 import { Choices, choiceOf, useChoices } from "../components/Choices";
+import { RouteFields, SuggestRoute, routeProblem } from "../components/RouteLive";
 import { SignOnLaptop } from "../components/SignOnLaptop";
 import { useBack } from "../backLink";
 import { BackLink } from "./ProgramLive";
@@ -84,6 +85,7 @@ export function SwarmBuild({ from }: { from?: string }) {
   const [ownName, setName] = useState<string | null>(from ?? null);      // null: made from what it builds
   const [work, setWork] = useState<Work>(NO_WORK);
   const [hidden, setHidden] = useState("");             // checks its agents never see, a command a line
+  const [route, setRoute] = useState<RouteGate[]>([]);  // none: its lead's planner writes them
   const [sent, setSent] = useState<{ id: string; name: string } | null>(null);     // the name it was sent with
   const [error, setError] = useState("");
 
@@ -114,7 +116,8 @@ export function SwarmBuild({ from }: { from?: string }) {
   const name = ownName ?? (taken ? nameFrom(work.feature, taken) : "");
   const problem = workProblem(work)
     ?? k.problem
-    ?? (!name ? "give it a name, under More" : !NAME.test(name) ? "its name is lowercase letters, digits, . _ -" : null);
+    ?? (!name ? "give it a name, under More" : !NAME.test(name) ? "its name is lowercase letters, digits, . _ -" : null)
+    ?? (route.length && routeProblem(route) ? `checkpoints, under More: ${routeProblem(route)}` : null);
   // nothing is said before anything is written
   const said = ownName === null && JSON.stringify(work) === JSON.stringify(NO_WORK) ? null : problem;
   const start = () => {
@@ -125,7 +128,7 @@ export function SwarmBuild({ from }: { from?: string }) {
     api.swarmAsk(name, { kind: "launch", spec: L.specOf(lanes),
       checkout: work.checkout.trim(), check: work.check.trim(),
       program: { feature: work.feature.trim(), repo: work.repo.trim(), workstreams: { work: ["**"] }, after: {},
-        checks: checks.length ? { work: checks } : {}, asks: {} } })
+        checks: checks.length ? { work: checks } : {}, asks: {} }, ...(route.length ? { route } : {}) })
       .then((r) => setSent({ id: r.id, name }), (e: Error) => setError(errorWords(e.message)));
   };
 
@@ -172,6 +175,9 @@ export function SwarmBuild({ from }: { from?: string }) {
           <Field label="Hidden checks" hint="Its agents never see them. One command a line.">
             <textarea {...RAW} data-testid="swarm-build-hidden" value={hidden} rows={Math.max(2, lines(hidden).length)}
               onChange={(e) => setHidden(e.target.value)} style={{ ...area, fontFamily: MONO, fontSize: 14 }} /></Field>
+          <Field label="Checkpoints" hint="What must hold on the way, in order, checked by code as pieces go in. At each, copies of the agents are asked your questions; the agents never see them. Write none, and its lead's planner writes them as it begins.">
+            <div data-testid="swarm-build-route" style={{ ...rowsCard, padding: 12, fontSize: 14 }}><RouteFields gates={route} onChange={setRoute} />
+              <SuggestRoute machine={here} repo={work.checkout.trim()} task={work.feature} onRoute={setRoute} /></div></Field>
         </details>
       </div>
       <div style={{ marginTop: 24 }}>

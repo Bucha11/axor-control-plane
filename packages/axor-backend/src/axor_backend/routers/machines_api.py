@@ -115,7 +115,7 @@ MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
 KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share",
-         "recipe_draft", "tool_check", "tool_connect", "tool_disconnect")
+         "recipe_draft", "tool_check", "tool_connect", "tool_disconnect", "route_plan")
 # what a machine may offer beyond jobs: remote sessions; trees with recipes
 # (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1);
 # a tree's attempts each in a git worktree of its own (tree_worktrees)
@@ -131,7 +131,8 @@ KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": 
               "skill_share": "skill sharing", "recipe_draft": "recipes from words",
               "tool_check": "checks of your tools",
               "tool_connect": "adding your tools from here",
-              "tool_disconnect": "removing your tools from here"}
+              "tool_disconnect": "removing your tools from here",
+              "route_plan": "checkpoints suggested for a swarm"}
 # a heartbeat's repositories: absolute paths, no "..", skills by folder name
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
@@ -844,6 +845,26 @@ def _recipe_draft_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
     return {"text": _text(spec.get("text"), "text"), "agent": _agent(spec)}
 
 
+ROUTE_TEXT = 14_000          # a task as a swarm's lead reads it (axor-wrap lead_files.TEXT)
+
+
+def _route_plan_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
+    """Checkpoints for a swarm's task, suggested in one of the machine's
+    repositories by its planner and read again by a second agent (axor-wrap
+    factory_plan): what the task is, and who plans and who reads it again."""
+    spec = _keys(spec, {"repo", "text", "agent", "reader"},
+                 "route_plan takes repo, text, agent and reader")
+    repo = _repo(spec, machine)
+    if repo is None:
+        raise HTTPException(400, "repo is required")
+    text = spec.get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > ROUTE_TEXT:
+        raise HTTPException(400, f"text is the task, at most {ROUTE_TEXT} characters")
+    agent = _agent(spec)
+    reader = _agent({"agent": spec.get("reader") or agent})
+    return {"repo": repo["path"], "text": text, "agent": agent, "reader": reader}
+
+
 def _result(value: Any) -> dict[str, Any]:  # noqa: ANN401 - request JSON
     """What a finished skill job found, kept as the laptop sent it for the
     page to show: a check's report; a try's {node_id, returncode, answer,
@@ -1248,6 +1269,8 @@ async def queue_job(body: dict, request: Request) -> dict:
         spec = _setup_health_spec(raw, machine)
     elif kind == "recipe_draft":
         spec = _recipe_draft_spec(raw)
+    elif kind == "route_plan":
+        spec = _route_plan_spec(raw, machine)
     elif kind == "tool_check":
         spec = _tool_check_spec(raw, machine)
     elif kind == "tool_connect":

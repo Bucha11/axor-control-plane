@@ -120,6 +120,13 @@ async def post_ceiling(swarm: str, body: dict, request: Request) -> None:
                            create=True, document=True))
 
 
+@router.post("/{swarm}/route", status_code=204)
+async def post_route(swarm: str, body: dict, request: Request) -> None:
+    """A version of the swarm's checkpoints, as its owner signed it in axor Keys."""
+    _refused(await _change(request, _id(swarm, "swarm"),
+                           lambda doc, now: sw.take_route(doc, body, now, verify=_verify(request))))
+
+
 @router.post("/{swarm}/commands", status_code=204)
 async def post_command(swarm: str, body: dict, request: Request) -> None:
     _refused(await _change(request, _id(swarm, "swarm"),

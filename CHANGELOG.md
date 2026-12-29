@@ -5,6 +5,25 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.161 — 2026-12-29
+
+### Added
+
+- **A swarm's checkpoints on its work's page.** What its computer walks: the version you signed, each checkpoint's state and what code saw there, the questions put to copies of its agents (marked hidden from them) with what each answered, the wrong answers, the pieces that went again, and what asking took. A version that did not hold says why, and the swarm walks the one it had.
+- **Change the checkpoints while it works.** A check picked from a menu (the project's check passes, a test fails on the code the work began from, a file is there), a question answered yes or no, by a number, a path or one of a list, confirmed or not, and how many times a piece goes again for a confirmed point. *Suggest* asks your computer that has the repository: its lead's planner writes them and an agent of another kind reads the task again. *Ask to sign it* sends the version to axor Keys, which shows it with its questions and answers and signs it over the one walked.
+- **New swarm → More → Checkpoints**: the same, before the start. None written, its lead's planner writes them as it begins.
+- The plane keeps a swarm's signed versions of its checkpoints with its other documents and hands them to its host (`POST /v1/swarms/{swarm}/route`, a signing request of kind `route`), and a machine job `route_plan`.
+
+### Changed
+
+- The factory's settings say what is asked in a swarm, and of Codex.
+- Needs axor-core 0.13.17: a swarm's checkpoints carry their goal and how their questions are answered.
+
+### Removed
+
+- The swarm screens on example data: the example runs on Agents, their pages with "Swarms do not run on the plane yet", their report and the comparison, and their decisions in the Inbox. A swarm's page is its real one, from Swarms; an old link to an example opens Swarms.
+- The route builder on example data. New swarm opens the real form.
+
 ## 0.7.160 — 2026-12-30
 
 ### Changed

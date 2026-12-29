@@ -13,8 +13,6 @@
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
 import PolicyList, { type PolicyFilter } from "./components/PolicyList";
-import RouteBuilder from "./tabs/RouteBuilder";
-import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { SwarmLive } from "./tabs/SwarmLive";
 import { ProgramLive, factoryIssue } from "./tabs/ProgramLive";
 import { Factory } from "./tabs/Factory";
@@ -368,9 +366,7 @@ export default function App() {
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
             : runIdParam === "program" && route.segments[2]
               ? <ProgramLive key={route.segments[2]} program={safeDecode(route.segments[2])} />
-            : runIdParam === "swarm" && route.segments[2] === "new"
-              ? <RouteBuilder from={route.query.from} task={route.query.task} />
-            : runIdParam === "swarm" && route.segments[2] === "compare" ? <SwarmCompare />
+            : runIdParam === "swarm" && route.segments[2] === "new" ? <SwarmBuild />
             : runIdParam === "swarm" && route.segments[2] === "settings" ? <SwarmSettings />
             : runIdParam === "swarm" && route.segments[2] === "build"
               ? <SwarmBuild key={route.segments[3] ?? ""} from={route.segments[3] ? safeDecode(route.segments[3]) : undefined} />
@@ -378,10 +374,7 @@ export default function App() {
               ? <SwarmEdit key={route.segments[3]} swarm={safeDecode(route.segments[3])} />
             : runIdParam === "swarm" && route.segments[2] === "live" && route.segments[3]
               ? <SwarmLive key={route.segments[3]} swarm={safeDecode(route.segments[3])} />
-            : runIdParam === "swarm" && route.segments[2] && route.segments[3] === "report"
-              ? <SwarmReport id={safeDecode(route.segments[2])} />
-            : runIdParam === "swarm" && route.segments[2]
-              ? <SwarmRunView key={route.segments[2]} id={safeDecode(route.segments[2])} gate={route.query.gate} />
+            : runIdParam === "swarm" ? <Swarms />
             : runIdParam === "run" && route.segments[2]
               ? <RunControl runId={safeDecode(route.segments[2])} />
             : runIdParam === "tree" && route.segments[2]

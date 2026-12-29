@@ -664,3 +664,38 @@ def test_an_answered_order_goes_once_no_host_can_use_it() -> None:
     # what waits for a signature is never dropped
     sw.advance(doc, 90_000.0)
     assert {o["status"] for o in doc["orders"]} == {"pending"}
+
+
+GATE = {"id": "rule", "goal": "an order from 100 costs 10% less",
+        "world": [{"kind": "tests_pass"}], "outputs": [],
+        "questions": [{"text": "Does exactly 100 get it?", "schema": "yesno",
+                       "expected": "no", "sure": True}], "attempts": 3}
+
+
+async def test_a_new_version_of_a_swarm_s_checkpoints_is_asked_for_and_handed_on_as_signed(
+        client: httpx.AsyncClient) -> None:
+    c = client
+    assert (await c.post("/v1/swarms/bot/spec", json=env(SPEC))).status_code == 204
+    r = await c.post("/v1/swarms/bot/requests", json={"kind": "route", "gates": [GATE]})
+    assert r.status_code == 200, r.text
+    [asked] = (await c.get("/v1/swarms/bot")).json()["requests"]
+    assert asked["kind"] == "route" and asked["gates"][0]["questions"][0] == {
+        "id": "q0", "text": "Does exactly 100 get it?", "schema": "yesno", "expected": "no",
+        "sure": True}
+    for bad in ([], [{**GATE, "world": [{"kind": "judge"}]}], [{**GATE, "attempts": 0}],
+                [{**GATE, "questions": [{"text": "why?", "schema": "text", "expected": "x"}]}],
+                [{**GATE, "goal": "two\nlines"}]):
+        r = await c.post("/v1/swarms/bot/requests", json={"kind": "route", "gates": bad})
+        assert r.status_code == 400, bad
+    route = {"route_id": "bot", "version": 2, "gates": [
+        {"id": "rule", "world": [{"kind": "tests_pass", "args": {}}]},
+        {"id": "approved", "after": ["rule"],
+         "world": [{"kind": "approved_by", "args": {"operator": "ada"}}]}]}
+    version = {"kind": "route", "run_id": "bot/r1", "previous": "a" * 64, "route": route}
+    assert (await c.post("/v1/swarms/bot/route", json=env(version))).status_code == 204
+    assert (await c.post("/v1/swarms/bot/route",
+                         json=env({**version, "run_id": ""}))).status_code == 409
+    assert (await c.post("/v1/swarms/bot/route",
+                         json=env({**version, "route": {"gates": []}}))).status_code == 409
+    got = (await c.get("/v1/swarms/bot/documents")).json()
+    assert [e["doc"]["body"]["route"]["version"] for e in got["routes"]] == [2]
