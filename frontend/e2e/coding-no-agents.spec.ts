@@ -25,16 +25,15 @@ async function laptop(page: Page): Promise<void> {
 }
 
 test.describe("coding: no Agents", () => {
-  test("the sidebar has no Fleet; team memory is Governance's", async ({ page }) => {
+  test("the sidebar has no Fleet; team memory is Home's", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await as(page, "coding");
     await goHash(page, "sessions");
     const side = page.getByTestId("sidebar");
     await expect(side.getByRole("button", { name: "Sessions", exact: true })).toBeVisible();
     await expect(page.getByTestId("side-fleet")).toHaveCount(0);
-    await page.getByTestId("side-governance").click();
-    await page.getByTestId("section-tab-memory").click();
-    await expect(page).toHaveURL(/#\/memory$/);
+    await goHash(page, "memory");
+    await expect(page.getByTestId("team-memory")).toBeVisible();
     await expect(page.getByTestId("topbar")).not.toContainText("Agents");
   });
 

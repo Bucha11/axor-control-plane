@@ -142,8 +142,7 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await expect(bar.getByTestId("bar-govern")).toHaveCount(0);
   await expect(bar.getByTestId("bar-evidence")).toHaveCount(0);
   await bar.getByTestId("bar-policy").click();
-  for (const key of ["evidence", "skill-evals", "memory"])
-    await expect(page.getByTestId(`section-tab-${key}`)).toBeVisible();
+  await expect(page.getByTestId("section-tab-evidence")).toBeVisible();
   // the account menu is you and the workspace: no page of a section, no Agents
   await page.getByTestId("menu-button").click();
   const sheet = page.getByTestId("more-sheet");
@@ -193,7 +192,8 @@ test("the sidebar has no Coding / Production switch; Settings' choice changes th
     localStorage.setItem("axor-app", JSON.stringify(s));
   });
   await goHash(page, "policy");
-  await expect(page.getByTestId("section-tab-skill-evals")).toBeVisible();
+  // a coding menu's Governance has no production page
+  await expect(page.getByTestId("section-tab-chaos")).toHaveCount(0);
   const scope = page.getByTestId("menu-scope");
   await expect(scope).toContainText("coding agents");
   await expect(page.getByTestId("journey-switch")).toHaveCount(0);
@@ -204,11 +204,10 @@ test("the sidebar has no Coding / Production switch; Settings' choice changes th
   await expect(scope).toContainText("production agents");
   await goHash(page, "policy");
   await expect(page.getByTestId("section-tab-chaos")).toBeVisible();
-  await expect(page.getByTestId("section-tab-skill-evals")).toHaveCount(0);
   await goHash(page, "settings");
   await choice.selectOption("coding");
   await goHash(page, "policy");
-  await expect(page.getByTestId("section-tab-skill-evals")).toBeVisible();
+  await expect(page.getByTestId("section-tab-chaos")).toHaveCount(0);
 });
 
 test("on a phone nothing scrolls under the status bar, and the bottom bar clears the home indicator", async ({ page }) => {

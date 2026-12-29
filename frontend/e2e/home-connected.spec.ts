@@ -157,7 +157,7 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
     await expect(page.getByTestId("home-connected")).not.toContainText("Carol's private refactor");
   });
 
-  test("a run on your own machine is your work, not shared — though its id looks like a runner's; a finished one is not on Home", async ({ page }) => {
+  test("a run on your own machine is your work, not shared — though its id looks like a runner's; a finished one is not on Home, but a tree run of the last day is, to open its result", async ({ page }) => {
     await as(page, { mode: "adapter", signedIn: true, workStarted: true });
     await page.addInitScript(() => {
       const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
@@ -169,17 +169,24 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
       progress: { current }, eval_id: null, error: "", created_ts: "2026-12-15T10:00:00Z", updated_ts: "2026-12-15T10:05:00Z" });
     await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [
       job("j1", "running", "full · document-config"), job("j2", "cancelled", "setup_health"),
-      job("j3", "failed", "tree_run"), job("j4", "done", "full · setup-from-readme")] } }));
+      job("j3", "failed", "tree_run"), job("j4", "done", "full · setup-from-readme"),
+      { ...job("j5", "done", "3 attempts, keep the best"), progress: { current: "3 attempts, keep the best", tree_run: "tree-j5" },
+        updated_ts: new Date(Date.now() - 3600_000).toISOString() }] } }));
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "h-f68bc0017e7fbb3a",
       host: "komputer", repo_label: "", agents: [], last_seen: "2026-12-15T10:00:00Z", online: true, yours: true,
       team: false, usable: true }] } }));
     await goHash(page, "home");
-    await expect(page.getByTestId("home-my-work").getByTestId("home-my-job")).toHaveCount(1);
-    await expect(page.getByTestId("home-my-work").getByTestId("home-my-job")).toContainText("full · document-config");
-    await expect(page.getByTestId("home-my-work").getByTestId("home-my-job")).toContainText("Your machine · komputer");
-    await expect(page.getByTestId("home-my-job").getByTestId("visibility-private")).toBeVisible();
+    await expect(page.getByTestId("home-my-work").getByTestId("home-my-job")).toHaveCount(2);
+    const done = page.getByTestId("home-my-work").getByTestId("home-my-job").filter({ hasText: "3 attempts" });
+    await expect(done).toContainText("Completed");
+    await expect(page.getByTestId("home-my-work").getByTestId("home-my-job").first()).toContainText("full · document-config");
+    await expect(page.getByTestId("home-my-work").getByTestId("home-my-job").first()).toContainText("Your machine · komputer");
+    await expect(page.getByTestId("home-my-job").first().getByTestId("visibility-private")).toBeVisible();
     await expect(page.getByTestId("home-shared-work").getByTestId("home-shared-job")).toHaveCount(0);
     await expect(page.getByTestId("home-team-runners")).toContainText("None set up yet");
+    // the finished tree run opens its page, where its result is
+    await done.click();
+    await expect(page).toHaveURL(/#\/govern\/tree\/tree-j5$/);
   });
 
   test("team runners: any member sees the ones they may use, online of all; a teammate's own machine is not one", async ({ page }) => {

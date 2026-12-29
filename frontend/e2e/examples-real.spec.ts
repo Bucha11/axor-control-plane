@@ -59,10 +59,11 @@ test("QA-215: Settings → start tour on a coding workspace runs the coding tour
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem("axor-app") ?? "{}").state);
   expect(state.journey).toBe("coding");
   expect(state.connection.mode).toBe("adapter");
+  // still the coding menu after a reload: no production page in Governance
   await goHash(page, "policy");
-  await expect(page.getByTestId("section-tab-skill-evals")).toBeVisible();
+  await expect(page.getByTestId("section-tab-evidence")).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId("section-tab-skill-evals")).toBeVisible();
+  await expect(page.getByTestId("section-tab-evidence")).toBeVisible();
   await expect(page.getByTestId("section-tab-prevent")).toHaveCount(0);
 });
 

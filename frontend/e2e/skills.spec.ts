@@ -39,7 +39,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await journey(page, "coding");
     await goHash(page, "policy");
     await expect(page.getByTestId("side-fleet")).toHaveCount(0);
-    for (const tab of ["policy", "skill-evals", "evidence"]) {
+    for (const tab of ["policy", "evidence"]) {
       await expect(page.getByTestId(`section-tab-${tab}`)).toBeVisible();
     }
     // Replay is opened from what it explains (an incident, a session's activity), not the menu
@@ -190,8 +190,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
-    await page.getByTestId("side-governance").click();
-    await page.getByTestId("section-tab-health").click();
+    await goHash(page, "health");
     await expect(page).toHaveURL(/#\/health$/);
     const view = page.getByTestId("setup-health");
     await expect(view.getByTestId("setup-health-by-hand")).toContainText(
@@ -372,8 +371,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
-    await page.getByTestId("side-governance").click();
-    await page.getByTestId("section-tab-memory").click();
+    await goHash(page, "memory");
     await expect(page).toHaveURL(/#\/memory$/);
     const view = page.getByTestId("team-memory");
     const example = view.getByTestId("memory-example");

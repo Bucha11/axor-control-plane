@@ -55,8 +55,10 @@ for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["deskt
       await expect(page.getByTestId("skills-summary")).toHaveText("2 on laptop · none shared");
       await page.getByTestId("skills-back").click();
       await expect(page).toHaveURL(/#\/home$/);
+      // the team's harness is Home's: Governance has none of it
+      await expect(page.getByTestId("home-memory")).toBeVisible();
       await goHash(page, "policy");
-      await expect(page.getByTestId("section-tab-memory")).toBeVisible();
+      await expect(page.getByTestId("section-tab-memory")).toHaveCount(0);
       await expect(page.getByTestId("section-tab-skills")).toHaveCount(0);
     });
   });
