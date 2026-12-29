@@ -192,6 +192,9 @@ services:
   frontend:
     image: ${AXOR_FRONTEND_IMAGE:-ghcr.io/bucha11/axor-frontend}:${AXOR_TAG:-latest}
     restart: unless-stopped
+    # nginx, asked to stop, waits for the same open polls, taking nothing new:
+    # the site was gone for 9 s of the 0.7.160 deploy until Docker killed it
+    stop_grace_period: 1s
     expose: ["8080"]
     environment:
       # nginx attaches this on the /axor hop; the browser never sees it.
