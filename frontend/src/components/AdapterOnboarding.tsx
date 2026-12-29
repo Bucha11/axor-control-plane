@@ -50,17 +50,20 @@ const FRAMEWORKS: { id: Framework; label: string; points: string[] }[] = [
   },
 ];
 
+// what a tool does, in the words of what it touches
 const CLASSES: { id: Klass; label: string }[] = [
-  { id: "READ", label: "reads" },
-  { id: "WRITE", label: "changes something" },
-  { id: "EXPORT", label: "sends out" },
-  { id: "EXEC", label: "runs code" },
+  { id: "READ", label: "only reads" },
+  { id: "WRITE", label: "changes data: files, issues, its own records" },
+  { id: "EXPORT", label: "sends data out: email, chat, a webhook" },
+  { id: "EXEC", label: "runs code or commands" },
 ];
 
 interface Row {
   tool: WrapTool;
   klass: Klass;
   outside: boolean; // brings in outside text (web, email, documents)
+  // its role is a person's (set here or in Policy before), not the scanner's guess
+  set?: boolean;
 }
 
 const MANIFESTS_FILE = "axor.manifests.json";
@@ -186,6 +189,8 @@ export default function AdapterOnboarding() {
   // the shared record of the agent's tools: a choice made here shows in
   // Policy, in the proxy's onboarding and in a test run
   const policy = useApp((s) => s.toolPolicy);
+  const policySave = useApp((s) => s.policySave);
+  const policyNotice = useApp((s) => s.policyNotice);
   const setToolClass = useApp((s) => s.setToolClass);
   const email = useApp((s) => s.identityEmail);
   const token = useApp((s) => s.apiToken);
@@ -241,6 +246,7 @@ export default function AdapterOnboarding() {
         // unsure is "changes something", not "reads": a wrong "reads" lets outside text drive it
         klass: policy[t.id]?.klass ?? (t.guess.default_class === "UNKNOWN" ? "WRITE" : t.guess.default_class),
         outside: policy[t.id]?.outside ?? t.guess.untrusted_fields.length > 0,
+        set: !!policy[t.id],
       }));
       setRows(next);
       setFoundNone(res.tools.length === 0);
@@ -267,7 +273,7 @@ export default function AdapterOnboarding() {
     }
   };
   const patch = (i: number, p: Partial<Row>) => {
-    const next = rows.map((r, j) => (j === i ? { ...r, ...p } : r));
+    const next = rows.map((r, j) => (j === i ? { ...r, ...p, set: true } : r));
     setRows(next);
     setToolClass(next[i].tool.id, { klass: next[i].klass, outside: next[i].outside });
     setSaved(false);
@@ -325,6 +331,14 @@ export default function AdapterOnboarding() {
           </label>
           {scanErr && <div style={{ ...hint, color: C.amber, marginTop: 6 }}>{scanErr}</div>}
           {rows.length > 0 && (
+            <div style={{ ...hint, marginTop: 10 }} data-testid="adapter-tools-words">
+              Say what each tool does. Tick <b>its answers are other people's text</b> for a tool that reads
+              web pages, issues, comments or logs: once the agent has read such text, Axor is stricter with
+              what it then changes, sends or runs. Each choice is saved on the plane as you make it, and your
+              agent reads them from there.
+            </div>
+          )}
+          {rows.length > 0 && (
             <div data-testid="adapter-tools" style={{ marginTop: 10, border: `1px solid ${C.line}`, borderRadius: 12 }}>
               {rows.map((r, i) => (
                 <div key={r.tool.id} className="px-3 py-2" data-testid={`adapter-tool-${r.tool.id}`}
@@ -339,12 +353,22 @@ export default function AdapterOnboarding() {
                     </select>
                     <label title="its answers come from outside (web, email, files): they cannot drive a send, write or run" style={{ color: C.mut, display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
                       <input type="checkbox" checked={r.outside} onChange={(e) => patch(i, { outside: e.target.checked })} />
-                      brings in outside text
+                      its answers are other people's text
                     </label>
                   </div>
-                  <div style={{ ...hint, marginTop: 2 }}>{r.tool.guess.reason ? plainGuess(r.tool.guess.reason, r.tool.guess.confidence) : "from Policy"} · {r.tool.source}</div>
+                  {r.tool.guess.default_class === "UNKNOWN" && !r.set
+                    ? <div data-testid={`adapter-tool-unknown-${r.tool.id}`} style={{ ...hint, color: C.amber, marginTop: 2 }}>
+                        not recognised from its name or description: set what it does · {r.tool.source}</div>
+                    : <div style={{ ...hint, marginTop: 2 }}>{r.tool.guess.default_class === "UNKNOWN" ? "as you set it" : r.tool.guess.reason ? plainGuess(r.tool.guess.reason, r.tool.guess.confidence) : "from Policy"} · {r.tool.source}</div>}
                 </div>
               ))}
+              <div className="px-3 py-2" data-testid="adapter-saved" style={{ ...hint, borderTop: `1px solid ${C.line}`,
+                color: policyNotice ? C.red : policySave?.state === "saved" ? C.green : C.mut }}>
+                {policyNotice ? policyNotice.words
+                  : policySave?.state === "saving" ? "saving on the plane…"
+                  : policySave?.state === "saved" ? `saved on the plane at ${new Date(policySave.at).toLocaleTimeString()}: your agent reads these from there`
+                  : "saved on the plane as you change them: your agent reads these from there"}
+              </div>
               <details className="px-3 py-2" data-testid="adapter-file" style={{ borderTop: `1px solid ${C.line}` }}>
                 <summary style={{ ...hint, color: C.mut, cursor: "pointer" }}>
                   nothing to download — your agent reads these from the plane. or use a file
