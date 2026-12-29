@@ -25,10 +25,10 @@ type Klass = ToolKlass;
 interface GuardTool { name: string; url: string; klass: Klass; outside: boolean }
 
 const CLASSES: { id: Klass; label: string }[] = [
-  { id: "READ", label: "reads" },
-  { id: "WRITE", label: "changes something" },
-  { id: "EXPORT", label: "sends out" },
-  { id: "EXEC", label: "runs code" },
+  { id: "READ", label: "only reads" },
+  { id: "WRITE", label: "changes data: files, issues, its own records" },
+  { id: "EXPORT", label: "sends data out: email, chat, a webhook" },
+  { id: "EXEC", label: "runs code or commands" },
 ];
 
 const EXAMPLE: GuardTool[] = [
@@ -262,7 +262,7 @@ export default function GuardOnboarding() {
             </select>
             <label title="its answers come from outside (web, email, files): they cannot drive a send, write or run" style={{ color: C.mut, display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
               <input type="checkbox" checked={t.outside} onChange={(e) => patch(i, { outside: e.target.checked })} />
-              brings in outside text
+              its answers are other people's text
             </label>
           </div>
         ))}
