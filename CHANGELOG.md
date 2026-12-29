@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.153 — 2026-12-29
+
+### Fixed
+
+- **The config builder says what each role does and when it is saved.** "changes something" and "brings in outside text" said little: the roles now name what they touch ("changes data: files, issues, its own records"), a few words above the list say what to set, a tool the scanner did not recognise is marked "not recognised: set what it does", and a line says each choice is saved on the plane as it is made (there is no Save button).
+
 ## 0.7.152 — 2026-12-29
 
 ### Fixed
