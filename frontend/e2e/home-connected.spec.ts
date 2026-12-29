@@ -81,6 +81,26 @@ test.describe("home for someone already set up — desktop", () => {
 test.describe("home: my work, shared work, what waits — and nobody else's", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
+  test("Production lists the agent heard from last first, not the ones left from before", async ({ page }) => {
+    await as(page, { mode: "adapter", signedIn: true, workStarted: true });
+    await page.route("**/v1/workspace", (r) => r.fulfill({ json: { journey: "both", work_started: true } }));
+    await page.addInitScript(() => {
+      const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      d.state.journey = "both";
+      localStorage.setItem("axor-app", JSON.stringify(d));
+    });
+    const node = (id: string, ts: string) => ({ node_id: id, desired: null, facts: [], profile: { kind: "agent", agent: id, title: id },
+      reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: ts } });
+    await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [
+      node("old-one", "2026-12-01T10:00:00Z"), node("old-two", "2026-12-02T10:00:00Z"),
+      node("old-three", "2026-12-03T10:00:00Z"), node("on-call", "2026-12-28T10:00:00Z")] }));
+    await goHash(page, "home");
+    const rows = page.getByTestId("home-my-agents").getByTestId("home-agent");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.first()).toContainText("on-call");
+    await expect(rows.nth(1)).toContainText("old-three");
+  });
+
   test("Production lists production agents: no coding session that never said what it is, no node of axor-core's own", async ({ page }) => {
     await as(page, { mode: "adapter", signedIn: true, workStarted: true });
     await page.route("**/v1/workspace", (r) => r.fulfill({ json: { journey: "both", work_started: true } }));

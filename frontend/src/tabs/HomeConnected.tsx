@@ -115,6 +115,11 @@ function useOwnAgents() {
   const own = (nodes.data ?? []).filter((n) => !n.example && !n.example_hidden && !isCodingNode(n)
     && !isUnclaimedNode(n) && !n.node_id.startsWith("skill-try.") && !n.node_id.startsWith("recipe-draft."));
   const row = (id: string) => fleet.data?.nodes.find((r) => r.node_id === id);
+  // the one at work, then the one heard from last: a test agent made once and
+  // left is not listed above the one that ran a minute ago
+  const last = (n: (typeof own)[number]) => Math.max(Date.parse(row(n.node_id)?.last_ts ?? "") || 0,
+    Date.parse(n.reported?.updated_ts ?? "") || 0) + (row(n.node_id)?.active_run ? 1e15 : 0);
+  own.sort((x, y) => last(y) - last(x));
   const online = (n: (typeof own)[number]) => !!row(n.node_id)?.active_run
     || (!!n.reported?.updated_ts && Date.now() - Date.parse(n.reported.updated_ts) < 10 * 60_000);
   return { loaded: nodes.data !== undefined, own, row, online: own.filter(online).length };
