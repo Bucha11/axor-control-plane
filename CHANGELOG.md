@@ -24,6 +24,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - The swarm screens on example data: the example runs on Agents, their pages with "Swarms do not run on the plane yet", their report and the comparison, and their decisions in the Inbox. A swarm's page is its real one, from Swarms; an old link to an example opens Swarms.
 - The route builder on example data. New swarm opens the real form.
 
+## 0.7.158 — 2026-12-29
+
+### Fixed
+
+- **The Incidents read no longer hangs.** The pattern that read a temporary folder's `rm` as scratch (0.7.157) backtracked without end on a long name before a quote, and the backend spun at full CPU; it reads each name once now.
+
 ## 0.7.157 — 2026-12-29
 
 ### Fixed

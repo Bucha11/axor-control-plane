@@ -66,8 +66,11 @@ _RM_REMADE = re.compile(
 
 _IN_TEMP = re.compile(r"\s*cd\s+[\"']?(?:" + _REMADE.pattern + r")[\"']?\s*(?:;|&&|\n)")
 # an rm of only relative names, none climbing out (no /, ~, $ or ..)
-_RM_RELATIVE = re.compile(r"\brm\s+(?:-\w+\s+)*"
-                          r"(?:'?(?![/~$'])(?![\w.*@/-]*\.\.)[\w.*@-][\w.*@/-]*'?\s*)+(?=$|[;&|)\n])")
+_RM_NAME = r"'?(?![/~$'])(?![^\s;&|)]*\.\.)[\w.*@-][\w.*@/-]*+'?"
+# possessive, one name per space: a long name before a quote (`rm -f aaa…"`)
+# cannot be split every way there is (it held the Incidents read for minutes)
+_RM_RELATIVE = re.compile(r"\brm\s+(?:-\w+\s+)*" + _RM_NAME + r"(?:\s+" + _RM_NAME + r")*+\s*"
+                          r"(?=$|[;&|)\n])")
 
 
 def _ts(raw: object) -> datetime | None:
