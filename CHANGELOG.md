@@ -5,7 +5,7 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.161 — 2026-12-29
 
 ### Added
 
@@ -17,7 +17,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Changed
 
 - The factory's settings say what is asked in a swarm, and of Codex.
-- Needs axor-core 0.13.17: a swarm's checkpoints carry their goal and how their questions are answered. uv.lock follows once it is on PyPI.
+- Needs axor-core 0.13.17: a swarm's checkpoints carry their goal and how their questions are answered.
 
 ### Removed
 
