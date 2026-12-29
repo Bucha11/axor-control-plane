@@ -5,7 +5,7 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## 0.7.154 — 2026-12-29
+## 0.7.155 — 2026-12-29
 
 ### Added
 
@@ -23,6 +23,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - The swarm screens on example data: the example runs on Agents, their pages with "Swarms do not run on the plane yet", their report and the comparison, and their decisions in the Inbox. A swarm's page is its real one, from Swarms; an old link to an example opens Swarms.
 - The route builder on example data. New swarm opens the real form.
+
+## 0.7.154 — 2026-12-29
+
+### Fixed
+
+- **Factory: no choice of way on its page.** Four cards said what the labels on an issue already say: an agent reads each issue and picks its way, and `axor:single`, `axor:tree` or `axor:swarm` on the issue says it instead. One line says so.
 
 ## 0.7.153 — 2026-12-29
 
