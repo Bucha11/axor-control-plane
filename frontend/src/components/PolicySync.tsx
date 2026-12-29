@@ -70,7 +70,11 @@ export default function PolicySync() {
 
   const save = (tools: Tools) => {
     if (!writes.current) return;
-    void api.putPolicy(tools, version.current).then((r) => { version.current = r.version; })
+    useApp.setState({ policySave: { state: "saving" } });
+    void api.putPolicy(tools, version.current).then((r) => {
+      version.current = r.version;
+      useApp.setState({ policySave: { state: "saved", at: Date.now() } });
+    })
       .catch((e: unknown) => {
         useApp.setState({ policyRead: false });
         if (e instanceof ApiError && e.status === 409 && e.code === "stale") {

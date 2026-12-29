@@ -232,7 +232,7 @@ test.describe("onboarding", () => {
     await expect(tools.or(missing)).toBeVisible({ timeout: 15_000 });
     if (await missing.isVisible()) return;
     await expect(page.getByLabel("what send_email does")).toHaveValue("EXPORT");
-    await page.getByTestId("adapter-tool-read_inbox").getByText("brings in outside text").click();
+    await page.getByTestId("adapter-tool-read_inbox").getByText("its answers are other people's text").click();
     // a @tool is checked through the function inside it
     await expect(snippet).toContainText('"send_email": send_email.func');
     // nothing to download by default; a file only when asked for
@@ -295,6 +295,31 @@ test("a package's files with no tool found: no example tools in its code, no nam
   await expect(code).toContainText('{"your_tool": your_tool_function}');
   await expect(code).not.toContainText("search_docs");
   await expect(code).toContainText("AXOR_NODE_ID=agent-1");
+});
+
+test("a tool the scanner does not recognise says so; a role set is saved on the plane, and said", async ({ page, request }) => {
+  await resetPolicy(request);
+  await goHash(page, "connect?for=production");
+  await page.getByTestId("prod-way-code").click();
+  await page.getByRole("button", { name: /Plain Python/ }).click();
+  await page.getByTestId("adapter-files").setInputFiles({ name: "agent.py", mimeType: "text/x-python",
+    buffer: Buffer.from("def frobnicate(x: str) -> str:\n    return x\n\n\ndef read_page(url: str) -> str:\n    return url\n\n\n"
+      + "TOOLS = {\"frobnicate\": frobnicate, \"read_page\": read_page}\n") });
+  const row = page.getByTestId("adapter-tool-frobnicate");
+  const missing = page.getByText(/scanner is not installed/);
+  await expect(row.or(missing)).toBeVisible({ timeout: 15_000 });
+  if (await missing.isVisible()) return;
+  await expect(page.getByTestId("adapter-tools-words")).toContainText("its answers are other people's text");
+  await expect(page.getByTestId("adapter-tool-unknown-frobnicate")).toContainText("not recognised");
+  await expect(page.getByTestId("adapter-tool-unknown-read_page")).toHaveCount(0);
+  // the roles say what they touch
+  await expect(page.getByLabel("what frobnicate does").locator("option")).toHaveText([
+    "only reads", "changes data: files, issues, its own records", "sends data out: email, chat, a webhook", "runs code or commands"]);
+  await page.getByLabel("what frobnicate does").selectOption("WRITE");
+  await expect(page.getByTestId("adapter-tool-unknown-frobnicate")).toHaveCount(0);
+  await expect(page.getByTestId("adapter-saved")).toContainText("saved on the plane at", { timeout: 10_000 });
+  await expect.poll(async () => (await (await request.get(`${BACKEND}/v1/policy`)).json()).tools.frobnicate?.klass,
+    { timeout: 10_000 }).toBe("WRITE");
 });
 
 test.describe("one record of what the tools do", () => {
