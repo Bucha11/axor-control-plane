@@ -408,6 +408,7 @@ MAX_PLAN = 4000
 # to change in the plan
 MAX_ANSWER = 4000
 MAX_NOTES = 10
+MAX_SAID = 50           # what the owner wrote to a running tree, kept per job
 MAX_NOTE = 300
 
 
@@ -1012,6 +1013,9 @@ async def progress(machine_id: str, job_id: str, body: dict, request: Request) -
             kept["plan"] = str(report.get("plan") or "")[:MAX_PLAN]
     if isinstance(report.get("notes"), list):
         kept["notes"] = [str(n)[:MAX_NOTE] for n in report["notes"][-MAX_NOTES:]]
+    if isinstance(report.get("heard"), list):
+        # the owner's messages the tree has taken in, by id
+        kept["heard"] = [str(i) for i in report["heard"][-MAX_SAID:] if _ID.match(str(i))]
     if "steps" in report:
         # adding or removing a tool: its steps so far, one short line each
         held = await store.get_machine_job(job_id)
@@ -1024,6 +1028,10 @@ async def progress(machine_id: str, job_id: str, body: dict, request: Request) -
         raise HTTPException(409, "this job is not running on this machine")
     job = await store.get_machine_job(job_id)
     answer = {"cancel_requested": bool(job and job["cancel_requested"])}
+    said = await store.get_setting(_said_key(job_id))
+    if isinstance(said, list) and said:
+        # what its owner wrote to it while it runs: the laptop takes each once, by id
+        answer["messages"] = [{"id": m["id"], "text": m["text"]} for m in said]
     if "waiting" in kept:
         go = await store.get_setting(_go_key(job_id))
         heard = isinstance(go, dict) and go.get("wait") == kept.get("wait", "")
@@ -1031,6 +1039,14 @@ async def progress(machine_id: str, job_id: str, body: dict, request: Request) -
         if heard and go.get("text"):
             answer["answer"] = go["text"]
     return answer
+
+
+def _said_key(job_id: str) -> str:
+    """What the owner wrote to a tree run as it works, oldest first: each
+    {id, text, ts}. The laptop hears them on its progress and gives them to
+    the steps (the running one goes again with it); the console shows them in
+    the run's chat."""
+    return f"machine_job_said:{job_id}"
 
 
 def _go_key(job_id: str) -> str:
@@ -1317,7 +1333,36 @@ async def get_job(job_id: str, request: Request) -> dict:
     if job is None or (seen is not None and job["owner"] not in seen["owner_in"]
                        and job["machine_id"] not in seen["machine_in"]):
         raise HTTPException(404, "no such job")
-    return _view(job)
+    said = await store.get_setting(_said_key(job_id))
+    return {**_view(job), "said": said if isinstance(said, list) else []}
+
+
+@router.post("/v1/machine-jobs/{job_id}/message")
+async def message_job(job_id: str, request: Request, body: dict | None = None) -> dict:
+    """The owner writes to a tree run as it works, as in a chat: the laptop
+    takes it on its next progress report. The step at work goes again with it;
+    every step after it is told it too. A tree waiting on its person is
+    answered with continue instead."""
+    store = request.app.state.store
+    job = await store.get_machine_job(job_id)
+    if job is None:
+        raise HTTPException(404, "no such job")
+    if not await _may_steer(request, job):
+        raise HTTPException(403, "only the job's owner writes to it")
+    if job["kind"] != "tree_run":
+        raise HTTPException(400, "only a tree run takes messages")
+    if job["state"] not in ("queued", "running"):
+        raise HTTPException(409, "this run has ended: start a new one")
+    text = ((body or {}).get("text") or "")
+    if not isinstance(text, str) or not text.strip() or len(text) > MAX_ANSWER:
+        raise HTTPException(400, f"text is what you say to the run: 1 to {MAX_ANSWER} characters")
+    said = await store.get_setting(_said_key(job_id))
+    said = said if isinstance(said, list) else []
+    if len(said) >= MAX_SAID:
+        raise HTTPException(409, f"at most {MAX_SAID} messages to one run")
+    m = {"id": uuid.uuid4().hex[:12], "text": text.strip(), "ts": _iso(_now())}
+    await store.set_setting(_said_key(job_id), [*said, m])
+    return m
 
 
 @router.post("/v1/machine-jobs/{job_id}/continue")

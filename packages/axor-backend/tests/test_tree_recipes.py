@@ -355,3 +355,33 @@ async def test_a_recipe_described_in_words_is_a_job_for_the_laptops_agent(
                        ({"text": "x", "repo": "/etc"}, "not repo")]:
         r = await draft(spec)
         assert r.status_code == 400 and said in r.text, (spec, r.text)
+
+
+async def test_the_owner_writes_to_a_running_tree_and_the_laptop_hears_each_message(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """A recipe run reads like a chat: its owner writes to it as it works. The
+    laptop hears every message on its progress, by id, and says which it took;
+    the run's own view keeps them for its chat. Only the owner writes, only to
+    a tree run that has not ended."""
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+    nodes = _recipe("plan-build-review")["nodes"]
+    job = (await _queue(client, me, {"task": "add login", "nodes": nodes,
+                                     "repo": REPOS[0]["path"]})).json()
+    base = f"/v1/machines/m-laptop/jobs/{job['job_id']}"
+    say = f"/v1/machine-jobs/{job['job_id']}/message"
+    assert (await client.post(f"{base}/claim", headers=key)).status_code == 200
+    assert (await client.post(say, headers=me, json={"text": "  "})).status_code == 400
+    bob, _ = await _developer(client, priv, "bob")
+    assert (await client.post(say, headers=bob, json={"text": "hi"})).status_code == 403
+    m = (await client.post(say, headers=me, json={"text": "use sessions, not tokens"})).json()
+    answer = (await client.post(f"{base}/progress", headers=key, json={"progress": {
+        "done": 0, "total": 3, "tree_run": "tree-say12345"}})).json()
+    assert answer["messages"] == [{"id": m["id"], "text": "use sessions, not tokens"}]
+    await client.post(f"{base}/progress", headers=key, json={"progress": {
+        "done": 1, "total": 3, "heard": [m["id"], "not an id!"]}})
+    seen = (await client.get(f"/v1/machine-jobs/{job['job_id']}", headers=me)).json()
+    assert [x["text"] for x in seen["said"]] == ["use sessions, not tokens"]
+    assert seen["progress"]["heard"] == [m["id"]]
+    await client.post(f"{base}/complete", headers=key, json={"state": "done", "result": {}})
+    assert (await client.post(say, headers=me, json={"text": "late"})).status_code == 409
