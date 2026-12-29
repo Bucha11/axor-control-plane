@@ -345,14 +345,13 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   expect(asked).toMatchObject({ kind: "factory", on: true, repo: "acme/app", checkout: "/home/ada/app",
     check: "pytest -q", settings: { mode: "auto", tokens_issue: 1500000, who: ["ada", "bob"], agent: { runtime: "claude-code" } } });
 
-  // settings that name a way that is gone wait for another, and are signed without it
+  // settings that name a way that is gone are signed with the agent picking, and without it
   expect((await request.post(`${BACKEND}/v1/factory/${board}/report`, { data: { repo: "acme/bot", check: "pytest -q", settings: { mode: "lead", ways: ["tree", "lead"] },
     off: false, error: "", held: "", today: 0, days: {}, past: [], sources: [], issues: [] } })).status()).toBe(200);
   await goHash(page, "swarms");
   await page.reload();
   await goHash(page, "factory");
   await page.getByTestId(`factory-repo-${board}`).getByTestId("factory-change").click();
-  await expect(page.getByTestId("factory-on")).toBeDisabled();
   await page.getByTestId("factory-on").click();
   await expect(page.getByTestId("factory-sent")).toBeVisible();
   const [anew] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-bot`)).json()).requests.slice(-1);
