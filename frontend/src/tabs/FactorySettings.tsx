@@ -120,7 +120,8 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
   start: Work; settings: Partial<S>; fixed: boolean; onSave: (work: Work, s: S) => void; onCancel?: () => void }) {
   const [work, setWork] = useState<Work>(start);
   const known = ALL.filter((w) => settings.ways?.includes(w));             // one that is gone cannot be signed
-  const [s, setS] = useState<S>({ ...DEFAULTS, ...settings, ways: known.length ? known : DEFAULTS.ways });
+  // the way is the agent's to pick (or the issue's label's): no other is kept from before
+  const [s, setS] = useState<S>({ ...DEFAULTS, ...settings, mode: "auto", ways: known.length ? known : DEFAULTS.ways });
   const set = (next: Partial<S>) => setS((was) => ({ ...was, ...next }));
   const [who, setWho] = useState(s.who.join(", "));
   const [caps, setCaps] = useState({ issue: millions(s.tokens_issue), day: millions(s.tokens_day) });
@@ -143,7 +144,6 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
   const names = commands.map((c) => c.name);
   const auto = s.mode === "auto", other = s.agent.runtime === "codex" ? "claude-code" : "codex";
   const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository"
-    : !WAYS.some(([m]) => m === s.mode) ? "choose how an issue is worked on"
     : s.tokens_issue < LEAST && (s.mode === "swarm" || (auto && s.ways.includes("swarm"))) ? "a swarm needs a ceiling: tokens an issue, 0.1 million or more, under Limits"
     : !s.label.trim() ? "name the label" : s.hours && (!s.hours.days.length || s.hours.from === s.hours.to) ? "the hours hold no time"
     : out.from.length && !out.ways.length ? "choose a way for work from your tools"

@@ -353,11 +353,10 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await goHash(page, "factory");
   await page.getByTestId(`factory-repo-${board}`).getByTestId("factory-change").click();
   await expect(page.getByTestId("factory-on")).toBeDisabled();
-  await page.getByTestId("factory-mode-swarm").check();
   await page.getByTestId("factory-on").click();
   await expect(page.getByTestId("factory-sent")).toBeVisible();
   const [anew] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-bot`)).json()).requests.slice(-1);
-  expect(anew.settings).toMatchObject({ mode: "swarm", ways: ["tree"] });
+  expect(anew.settings).toMatchObject({ mode: "auto", ways: ["tree"] });
 });
 
 test("Start with Claude Code and Codex together: the tree is shown and one agent of it stopped", async ({ page, request }) => {
