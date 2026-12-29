@@ -74,7 +74,9 @@ services:
   backend:
     image: ${AXOR_IMAGE:-ghcr.io/bucha11/axor-platform}:${AXOR_TAG:-latest}
     restart: unless-stopped
-    command: ["uvicorn", "axor_backend.main:app", "--factory", "--host", "0.0.0.0", "--port", "8400"]
+    # Laptops and open pages hold a request for up to 25 s (long polls, streams):
+    # a restart waited for them, taking nothing new, until Docker killed it at 10 s.
+    command: ["uvicorn", "axor_backend.main:app", "--factory", "--host", "0.0.0.0", "--port", "8400", "--timeout-graceful-shutdown", "2"]
     expose: ["8400"]
     environment:
       AXOR_DATABASE_URL: postgresql+asyncpg://axor:${AXOR_PG_PASSWORD}@postgres/axor

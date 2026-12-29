@@ -50,6 +50,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/swarms/{swarm}"): "read",
     ("POST", "/v1/swarms/{swarm}/spec"): "operate",
     ("POST", "/v1/swarms/{swarm}/commands"): "operate",
+    ("POST", "/v1/swarms/{swarm}/route"): "operate",
     ("POST", "/v1/swarms/{swarm}/ceiling"): "operate",
     ("POST", "/v1/swarms/{swarm}/reset"): "operate",      # and an owner or admin (in the route)
     ("POST", "/v1/swarms/{swarm}/requests"): "operate",

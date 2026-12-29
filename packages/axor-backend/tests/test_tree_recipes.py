@@ -385,3 +385,34 @@ async def test_the_owner_writes_to_a_running_tree_and_the_laptop_hears_each_mess
     assert seen["progress"]["heard"] == [m["id"]]
     await client.post(f"{base}/complete", headers=key, json={"state": "done", "result": {}})
     assert (await client.post(say, headers=me, json={"text": "late"})).status_code == 409
+
+
+async def test_checkpoints_are_suggested_by_a_job_on_a_computer_that_has_the_repository(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """A swarm's task goes to the owner's computer that serves the repository:
+    its planner writes the checkpoints, another agent reads the task again."""
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+    path = REPOS[0]["path"]
+
+    async def suggest(spec: object) -> httpx.Response:
+        return await client.post("/v1/machine-jobs", headers=me, json={
+            "machine_id": "m-laptop", "kind": "route_plan", "spec": spec})
+
+    r = await suggest({"repo": path, "text": "a discount from 100"})
+    assert r.status_code == 409 and "checkpoints suggested" in r.text   # an older axor-wrap
+    r = await client.post("/v1/machines/heartbeat", headers=key, json={
+        "machine_id": "m-laptop", "host": "laptop", "agents": ["claude-code", "codex"],
+        "jobs": [*NEW, "route_plan"], "repos": REPOS})
+    assert r.status_code == 200, r.text
+    r = await suggest({"repo": path, "text": "a discount from 100", "reader": "codex"})
+    assert r.status_code == 201, r.text
+    assert r.json()["spec"] == {"repo": path, "text": "a discount from 100",
+                                "agent": "claude-code", "reader": "codex"}
+    for spec, said in [({"repo": path, "text": ""}, "text"),
+                       ({"repo": path, "text": "x" * 14_001}, "at most"),
+                       ({"repo": "/etc", "text": "x"}, "repositories"),
+                       ({"repo": path, "text": "x", "reader": "bash"}, "agent"),
+                       ({"repo": path, "text": "x", "check": "rm"}, "route_plan takes")]:
+        r = await suggest(spec)
+        assert r.status_code == 400 and said in r.text, (spec, r.text)

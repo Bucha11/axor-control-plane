@@ -13,8 +13,6 @@
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
 import PolicyList, { type PolicyFilter } from "./components/PolicyList";
-import RouteBuilder from "./tabs/RouteBuilder";
-import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { SwarmLive } from "./tabs/SwarmLive";
 import { ProgramLive, factoryIssue } from "./tabs/ProgramLive";
 import { Factory } from "./tabs/Factory";
@@ -55,6 +53,7 @@ import Inbox from "./tabs/Inbox";
 import { sessionNode, useNeedsYou } from "./needsYou";
 import AllowAsk from "./tabs/AllowAsk";
 import MobileNav, { BAR_HEIGHT, openMenu } from "./components/MobileNav";
+import { PLANE_AWAY_MS, usePlaneAway } from "./planeAway";
 import { useRemote, useRemoteFeed } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
 
@@ -334,6 +333,7 @@ export default function App() {
       {welcome && signedInAs && <SignedUpNote onDismiss={() => setWelcome(false)} />}
       <GuestSession invite={key === "invite"} />
       <Offline />
+      <PlaneAway />
       <PageCoach page={key === "govern" ? ((head === "govern" || head === "control") && !runIdParam ? "agents" : head === "memory" ? "memory" : "")
         : key} journey={menu.journey} />
       <AuthReturn />
@@ -366,9 +366,7 @@ export default function App() {
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
             : runIdParam === "program" && route.segments[2]
               ? <ProgramLive key={route.segments[2]} program={safeDecode(route.segments[2])} />
-            : runIdParam === "swarm" && route.segments[2] === "new"
-              ? <RouteBuilder from={route.query.from} task={route.query.task} />
-            : runIdParam === "swarm" && route.segments[2] === "compare" ? <SwarmCompare />
+            : runIdParam === "swarm" && route.segments[2] === "new" ? <SwarmBuild />
             : runIdParam === "swarm" && route.segments[2] === "settings" ? <SwarmSettings />
             : runIdParam === "swarm" && route.segments[2] === "build"
               ? <SwarmBuild key={route.segments[3] ?? ""} from={route.segments[3] ? safeDecode(route.segments[3]) : undefined} />
@@ -376,10 +374,7 @@ export default function App() {
               ? <SwarmEdit key={route.segments[3]} swarm={safeDecode(route.segments[3])} />
             : runIdParam === "swarm" && route.segments[2] === "live" && route.segments[3]
               ? <SwarmLive key={route.segments[3]} swarm={safeDecode(route.segments[3])} />
-            : runIdParam === "swarm" && route.segments[2] && route.segments[3] === "report"
-              ? <SwarmReport id={safeDecode(route.segments[2])} />
-            : runIdParam === "swarm" && route.segments[2]
-              ? <SwarmRunView key={route.segments[2]} id={safeDecode(route.segments[2])} gate={route.query.gate} />
+            : runIdParam === "swarm" ? <Swarms />
             : runIdParam === "run" && route.segments[2]
               ? <RunControl runId={safeDecode(route.segments[2])} />
             : runIdParam === "tree" && route.segments[2]
@@ -935,6 +930,28 @@ function Offline() {
       maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
       border: `1px solid ${C.amber}`, borderRadius: 12, padding: "8px 12px" }}>
       you are offline — nothing is sent until the connection is back
+    </div>
+  );
+}
+
+/** The plane does not answer: once, for the whole page (planeAway.ts). */
+function PlaneAway() {
+  const { away, since } = usePlaneAway();
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    setLong(false);
+    if (!away) return;
+    const t = window.setTimeout(() => setLong(true), Math.max(0, since + PLANE_AWAY_MS - Date.now()));
+    return () => window.clearTimeout(t);
+  }, [away, since]);
+  if (!away || !navigator.onLine) return null;      // offline is said above
+  return (
+    <div data-testid="plane-away" role="status" style={{
+      maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.text,
+      border: `1px solid ${C.line}`, background: C.panel, borderRadius: 12, padding: "8px 12px" }}>
+      {long ? "Axor has not answered for a while — still trying. "
+        : away === "updating" ? "Axor is updating, back in about a minute. " : "No connection to Axor — reconnecting. "}
+      <span style={{ color: C.dim }}>Your agents keep working; this page catches up by itself.</span>
     </div>
   );
 }

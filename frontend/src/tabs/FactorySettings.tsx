@@ -174,10 +174,10 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
             onChange={(on) => { const ways = ALL.filter((x) => x === w ? on : s.ways.includes(x)); if (ways.length) set({ ways }); }} />))}
       </Section>}
 
-      <Section testId="factory-sec-checks" title="Checks along the way" now={{ ask: "code and agent", look: "code only", off: "none" }[s.checkpoints]}>
-        <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "0 0 10px" }}>Claude Code only: work written by Codex has just the check at the end and the review.</p>
+      <Section testId="factory-sec-checks" title="Checks along the way" now={{ ask: "code and agents", look: "code only", off: "none" }[s.checkpoints]}>
+        <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "0 0 10px" }}>Checkpoints are planned as the work begins and checked by code as it goes. Their questions no agent sees. Codex makes no copy of its session: a Codex agent is asked in its own session once its piece is done, and its next attempt starts a new one.</p>
         <Choice name="checkpoints" value={s.checkpoints} onChange={(checkpoints) => set({ checkpoints })} options={[
-          ["ask", "The code, and what the agent has in mind", "A copy of the agent is also asked: once for one agent; in a swarm the code only, its agents ask the one who leads. Catches a misread task early; about 45 thousand tokens."],
+          ["ask", "The code, and what the agents have in mind", "Copies of the agents are asked the checkpoint's questions: of one agent once, in a swarm every agent at work at each checkpoint and each piece when it is done. A wrong answer to a confirmed question sends the piece again; to another, its lead is told. Catches a misread task early; what asking took is on the work's page."],
           ["look", "The code only", "Costs no tokens."],
           ["off", "None", "Only the check at the end."]]} />
       </Section>

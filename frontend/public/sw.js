@@ -4,15 +4,18 @@
 //      place at the end.
 //
 // It caches NOTHING the plane answers: no /v1/*, /axor/*, /identity/* response,
-// nothing authenticated, not even the app shell. The one cached file is the
-// static "нет сети" page, shown when a page load finds no network. Every other
+// nothing authenticated, not even the app shell. The cached files are two
+// static pages: "нет сети", shown when a page load finds no network, and
+// "updating", when it finds a new version going out (a 502). Every other
 // request goes to the network as if there were no worker at all.
-const VERSION = "axor-sw-v2";
+const VERSION = "axor-sw-v3";
 const OFFLINE = "/offline.html";
+const UPDATING = "/updating.html";
 const NAVIGATE_WAIT_MS = 8000;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(VERSION).then((c) => c.add(new Request(OFFLINE, { cache: "reload" }))));
+  event.waitUntil(caches.open(VERSION).then((c) =>
+    c.addAll([OFFLINE, UPDATING].map((page) => new Request(page, { cache: "reload" })))));
   self.skipWaiting();
 });
 
@@ -38,7 +41,7 @@ self.addEventListener("fetch", (event) => {
       (await caches.match(OFFLINE)) ?? new Response("no network", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
     if (self.navigator && self.navigator.onLine === false) { event.respondWith(offline()); return; }
     event.respondWith(Promise.race([
-      fetch(req),
+      fetch(req).then(async (r) => ([502, 503, 504].includes(r.status) && (await caches.match(UPDATING))) || r),
       new Promise((_, reject) => setTimeout(() => reject(new Error("no answer")), NAVIGATE_WAIT_MS)),
     ]).catch(offline));
   }

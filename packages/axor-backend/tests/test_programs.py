@@ -200,3 +200,35 @@ async def test_a_lead_s_tree_is_shown_and_one_agent_of_it_stopped(
     # a new Start is a new tree
     assert (await c.post(url, json=env({**PROGRAM, "seq": 2}))).status_code == 204
     assert (await c.get(url)).json()["prune"] == []
+
+
+ROUTE = {"version": 2, "hash": "h" * 64,
+         "refused": {"version": 3, "why": "it is not signed", "x": 1},
+         "gates": [{"id": "one", "goal": "a test shows it",
+                    "world": [{"kind": "tests_pass", "args": {}}],
+                    "outputs": [], "attempts": 2, "ask": True, "state": "reached",
+                    "saw": "green",
+                    "secret": "never shown",
+                    "questions": [{"id": "q0", "text": "Does exactly 100 get it?",
+                                   "schema": "yesno", "expected": "no", "sure": True, "x": 1}]},
+                   {"id": "two", "state": "who knows", "questions": []}, "junk"],
+         "answers": [{"key": "one.q0", "who": "api", "said": "yes", "right": False}, "junk"],
+         "misled": ["api: Does exactly 100 get it? yes", 5], "again": 1, "tokens": 900}
+
+
+async def test_a_swarm_s_checkpoints_are_shown_as_its_computer_walks_them(
+        client: httpx.AsyncClient) -> None:
+    c, url = client, "/v1/programs/auth"
+    assert (await c.post(url, json=env(PROGRAM))).status_code == 204
+    assert (await c.post(f"{url}/report", json={"seq": 1, "route": ROUTE})).status_code == 204
+    route = (await c.get(url)).json()["route"]
+    assert route["version"] == 2 and route["refused"] == {"version": 3, "why": "it is not signed"}
+    [gate] = route["gates"]
+    assert "secret" not in gate and gate["state"] == "reached"
+    assert gate["questions"] == [{"id": "q0", "text": "Does exactly 100 get it?", "schema": "yesno",
+                                  "expected": "no", "sure": True}]
+    assert route["answers"] == [{"key": "one.q0", "who": "api", "said": "yes", "right": False}]
+    assert route["misled"] == ["api: Does exactly 100 get it? yes"]
+    assert (route["again"], route["tokens"]) == (1, 900)
+    assert (await c.post(f"{url}/report", json={"seq": 1})).status_code == 204
+    assert (await c.get(url)).json()["route"] is None

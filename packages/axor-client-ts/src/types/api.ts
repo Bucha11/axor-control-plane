@@ -2224,7 +2224,9 @@ export type SwarmAsk =
         /** Workstream -> the ones merged before it starts. */
         after?: Record<string, string[]>;
         /** Workstream -> commands its gate also runs; what its author is asked after the work. */
-        checks?: Record<string, string[]>; asks?: Record<string, ProgramAsk[]> } }
+        checks?: Record<string, string[]>; asks?: Record<string, ProgramAsk[]> };
+      /** Its checkpoints, as its owner writes them; none: its lead's planner writes them. */
+      route?: RouteGate[] }
   /** The program of the same name to main: every check again, then its pull request. */
   | { kind: "finish" }
   /** Lead a repository's labelled issues to pull requests on the computer whose Keys signs it, or stop. */
@@ -2233,7 +2235,45 @@ export type SwarmAsk =
   /** An issue the factory waits with goes on: its plan is approved, or what stopped is tried again. */
   | { kind: "go"; repo: string; issue: number }
   /** Work from your own tools that waits for a person's go begins. */
-  | { kind: "go"; repo: string; item: string };
+  | { kind: "go"; repo: string; item: string }
+  /** A new version of the checkpoints of a swarm at work, signed over the one it walks. */
+  | { kind: "route"; gates: RouteGate[] };
+
+/** What a checkpoint checks in the repository: code looks, nobody judges. */
+export interface RouteCheck { kind: "tests_pass" | "test_fails_at_base" | "file_exists"; args: Record<string, string> }
+/** A question to copies of the agents at a checkpoint. They never see it, nor its answer. */
+export interface RouteQuestion {
+  id?: string; text: string; schema: "yesno" | "number" | "path" | "enum"; expected: string;
+  /** enum only: the answers there are. */
+  choices?: string[];
+  /** A wrong answer holds the piece: it goes again. Otherwise its lead is told. */
+  sure?: boolean;
+}
+/** A checkpoint of a swarm (axor-wrap agents/checkpoints, core contracts/route). */
+export interface RouteGate {
+  id: string; goal: string; world: RouteCheck[]; outputs: { name: string; kind: "test" | "file" }[];
+  questions: RouteQuestion[];
+  /** How many times a piece goes again for a confirmed point its agent had wrong. */
+  attempts?: number;
+  /** false: only looked at, nobody is asked. */
+  ask?: boolean;
+}
+/** A swarm's checkpoints as its computer walks them (lead_files.route_shown). */
+export interface RouteView {
+  /** The version signed and walked. */
+  version: number;
+  /** One that did not hold, and why: the one walked is unchanged. */
+  refused: { version: number; why: string } | null;
+  gates: (RouteGate & { state: "reached" | "open" | "ahead"; saw?: string })[];
+  /** What copies of the agents answered, by "<checkpoint>.<question>". */
+  answers: { key: string; who: string; said: string | null; right: boolean }[];
+  /** Wrong answers, in words. */
+  misled: string[];
+  /** Pieces that went again for a confirmed point. */
+  again: number;
+  /** What asking the copies took. */
+  tokens: number;
+}
 
 /** A question to a part's author after its work, and the answer its owner expects. */
 export interface ProgramAsk { q: string; a: string }
@@ -2279,4 +2319,6 @@ export interface ProgramView {
   /** Its lanes, and who runs in them now. */
   composition?: ComposedView | null;
   prune?: string[];
+  /** Its checkpoints, when an agent leads it. */
+  route?: RouteView | null;
 }

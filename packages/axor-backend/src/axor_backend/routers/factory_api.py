@@ -31,6 +31,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
+from axor_backend import programs
 from axor_backend.routers.machines_api import LEVELS, tool_name
 from axor_backend.tenancy import current_org_id
 
@@ -135,6 +136,8 @@ def _item(i: Any) -> dict[str, Any] | None:  # noqa: ANN401 - a laptop's JSON, k
                       "by": a.get("by") if isinstance(a.get("by"), str) else ""}
                      for a in asks if isinstance(a, dict) and isinstance(a.get("id"), str)
                      and _ASK_ID.match(a["id"]) and a.get("kind") in ASK_KINDS][:20]
+    if "route" in i:                             # a swarm's checkpoints (programs._route)
+        i["route"] = programs.route_of(i["route"])
     if isinstance(i.get("tree"), list):
         i["tree"] = [_node(n) for n in i["tree"]]
     return i

@@ -2,7 +2,6 @@
 // Wired to /v1/plane/nodes; divergence between desired and reported is rendered, not hidden.
 import FleetSummary from "../components/FleetSummary";
 import RecentActivity from "../components/RecentActivity";
-import { SwarmRows, SwarmShowAgain } from "./Swarm";
 import { askConfirm, askPrompt } from "../components/Ask";
 import { refusalWords } from "../refusal";
 import { useCanAdmin, useHasScope, useHasTeam, useMay, useMine } from "../team";
@@ -1066,7 +1065,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
         {newTree}
         {runOnRunner}
         {side !== "production" && (
-          <button data-testid="agents-new-swarm" onClick={() => navigate("govern/swarm/new")}
+          <button data-testid="agents-new-swarm" onClick={() => navigate("govern/swarm/build")}
             style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "4px 8px", whiteSpace: "nowrap" })}>
             New swarm
           </button>
@@ -1190,7 +1189,6 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
 
       {/* Same tour anchor as SpawnGoverned: when nodes exist the tour spotlights
           the live topology instead of the (absent) spawn button. */}
-      {side !== "production" && view !== "graph" && <><SwarmRows /><SwarmShowAgain /></>}
       <div data-tour="spawn" style={{ display: view === "graph" ? "none" : "block" }}>
         {shown.length === 0 && looseShown.length === 0 && (
           <div className="px-4 py-3" style={{ ...rowsCard, fontFamily: SANS, fontSize: 13, color: C.dim }}>
