@@ -24,14 +24,6 @@ test.describe("replay", () => {
     await expect(page.getByTestId("replay-step")).toContainText(/slack_post — refused/);
   });
 
-  test("an answer's details fold out the value graph", async ({ page }) => {
-    await goHash(page, `replay/${SEEDED.block}`);
-    // email_read's answer is the value v_mail.
-    await page.getByTitle(/^\d+\. email_read answered/).first().click();
-    await page.getByTestId("replay-step").getByRole("button", { name: /details/ }).click();
-    await expect(page.getByText("v_mail", { exact: false }).first()).toBeVisible();
-  });
-
   test("a run can be kept as a test — your own, not the example's (QA-400)", async ({ page, request }) => {
     await goHash(page, `replay/${SEEDED.pass}`);
     await expect(page.getByTestId("replay-keep-example")).toBeVisible();
@@ -123,7 +115,7 @@ test.describe("replay", () => {
     await expect(page.getByTestId("whatif-answer")).toContainText("step 5 (bash): refused");
     await expect(page.getByTestId("whatif-answer")).toContainText("steps 1–4 go as before");
     const rule = page.getByTestId("make-rule");
-    await expect(rule).toContainText("ticket_reply sends out");   // from the agent's other run
+    await expect(rule).toContainText("ticket_reply sends data out");   // from the agent's other run
     await expect(rule.getByTestId("make-rule-example")).toHaveCount(0);
     await rule.getByTestId("make-rule-apply").click();
     await expect(page).toHaveURL(/#\/prevent\?rules=policy/);

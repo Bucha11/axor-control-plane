@@ -50,6 +50,11 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 1000 }], ["p
       await expect(card).toContainText("STEP 7 OF 9");
       await expect(card).toContainText("Bash — refused");
       await expect(card.getByTestId("replay-origin")).toContainText("GitLab Rogii · get job's answer (outside text)");
+      // why, and what changes it, in words: no graph of value versions
+      await expect(card.getByTestId("replay-why")).toContainText("drive a tool that runs code or sends data out");
+      await expect(card.getByTestId("replay-why")).toContainText("Policy →");
+      await card.getByText("details").click();
+      await expect(card).not.toContainText("attest branch");
       await expect(page.getByTestId("replay-step")).toHaveCount(1);
       await expect(card).toBeInViewport();
       await row(page, 7).click();
