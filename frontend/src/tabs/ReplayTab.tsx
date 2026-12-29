@@ -17,7 +17,6 @@ import { LAST_SEARCH } from "./ReplaySearch";
 import { guessKlass, toolsFromSteps } from "../toolGuess";
 import { policyRules } from "../policyConfig";
 import { C, MONO, btn, SANS } from "../theme";
-import TaintGraph from "./TaintGraph";
 import { localTime } from "../time";
 import CutResult from "../components/CutResult";
 import ToolAnswer from "../components/ToolAnswer";
@@ -688,7 +687,7 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
 }
 
 const KLASS_WORDS: Record<string, string> = {
-  READ: "reads", WRITE: "changes files", EXPORT: "sends out", EXEC: "runs code",
+  READ: "only reads", WRITE: "changes data", EXPORT: "sends data out", EXEC: "runs code",
 };
 
 /** Turn the what-if into the rule: the tool's kind goes into Policy (refusing
@@ -815,6 +814,24 @@ function SessionMemory({ nodeId }: { nodeId: string }) {
   );
 }
 
+/** Why outside text was refused for this tool, and what changes it: the
+ *  rule in one line, and the tool's role as Policy has it now. */
+function WhyRefused({ tool }: { tool: string }) {
+  const now = useApp((st) => st.toolPolicy)[tool]?.klass;
+  const fine = now === "READ" || now === "WRITE";
+  return (
+    <div data-testid="replay-why" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6, marginTop: 6 }}>
+      Axor does not let text from outside (web pages, issues, logs) drive a tool that runs code or sends data out,
+      and <b>{tool}</b> was counted as one.{" "}
+      {fine
+        ? <>Since then it is set in Policy as one that {KLASS_WORDS[now]}, so this would pass now.</>
+        : <>If it only reads or changes its own data, say so in{" "}
+            <button onClick={() => navigate("policy")} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
+              fontFamily: SANS, fontSize: 13, color: C.steel }}>Policy →</button></>}
+    </div>
+  );
+}
+
 /** One step, opened under its row: in a sentence, what it was given and
  *  where that came from, its answer, and the kernel's own words folded. */
 function StepCard({ steps, cur, at, runId, incident, failedAt, curRef, link, goTo }: {
@@ -834,6 +851,7 @@ function StepCard({ steps, cur, at, runId, incident, failedAt, curRef, link, goT
       <div style={{ fontSize: 14, color: isRefused(cur) ? C.red : C.text, lineHeight: 1.5, overflowWrap: "anywhere" }}>
         {sentence(steps, cur)}
       </div>
+      {isRefused(cur) && from.length > 0 && toolOf(cur) && <WhyRefused tool={toolOf(cur)!} />}
       {checkFailed(cur) && (
         <div style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 6 }}>
           the check failed{check(cur).summary ? ` — ${check(cur).summary}` : ""}
@@ -876,7 +894,6 @@ function StepCard({ steps, cur, at, runId, incident, failedAt, curRef, link, goT
           {cur.state.tainted_refs.length} values from outside so far · level {cur.state.level}
           {(cur.deny_reason || cur.payload.reason) ? <div>kernel: {String(cur.deny_reason ?? cur.payload.reason)}</div> : null}
         </div>
-        {curRef && <TaintGraph key={`${runId}:${curRef}`} runId={runId} focus={curRef} />}
       </Fold>
     </div>
   );
