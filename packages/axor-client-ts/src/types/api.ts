@@ -1588,6 +1588,9 @@ export interface RemoteSession {
   unreachable?: string;
   /** its terminal did not answer, yet its agent still runs there: not one to resume */
   runs_there?: boolean;
+  /** it ended and its terminal went on in this session right after (Claude
+   *  Code's /clear): its chat is that one's (axor-wrap 0.5.115) */
+  next?: string;
   /** what it is about: its pane's title (Claude Code's topic), else its summary or first prompt */
   topic?: string;
   started?: string;
