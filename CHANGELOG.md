@@ -5,16 +5,11 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
-
-### Fixed
-
-- **After `/clear` a session's chat goes on in the new one.** It no longer ends and offers Resume: the screen moves to the session its terminal started next, and Sessions lists one row (axor-wrap 0.5.115).
-
-## 0.7.161 — 2026-12-29
+## 0.7.161 — 2026-12-30
 
 ### Added
 
+- **A recipe run reads as a chat.** Its page shows your task, then what each step's agent said, in order, with its questions and your answers, and what it changed at the end. You can write to it as it works: the step at work goes again with your message, and every step after reads it (axor-wrap 0.5.114). Recipe runs are listed with your sessions on Sessions, not on Swarms.
 - **A swarm's checkpoints on its work's page.** What its computer walks: the version you signed, each checkpoint's state and what code saw there, the questions put to copies of its agents (marked hidden from them) with what each answered, the wrong answers, the pieces that went again, and what asking took. A version that did not hold says why, and the swarm walks the one it had.
 - **Change the checkpoints while it works.** A check picked from a menu (the project's check passes, a test fails on the code the work began from, a file is there), a question answered yes or no, by a number, a path or one of a list, confirmed or not, and how many times a piece goes again for a confirmed point. *Suggest* asks your computer that has the repository: its lead's planner writes them and an agent of another kind reads the task again. *Ask to sign it* sends the version to axor Keys, which shows it with its questions and answers and signs it over the one walked.
 - **New swarm → More → Checkpoints**: the same, before the start. None written, its lead's planner writes them as it begins.
@@ -29,6 +24,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - The swarm screens on example data: the example runs on Agents, their pages with "Swarms do not run on the plane yet", their report and the comparison, and their decisions in the Inbox. A swarm's page is its real one, from Swarms; an old link to an example opens Swarms.
 - The route builder on example data. New swarm opens the real form.
+
+### Fixed
+
+- **After `/clear` a session's chat goes on in the new one.** It no longer ends and offers Resume: the screen moves to the session its terminal started next, and Sessions lists one row (axor-wrap 0.5.115).
 
 ## 0.7.160 — 2026-12-30
 
