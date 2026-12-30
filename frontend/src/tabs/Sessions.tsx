@@ -139,6 +139,12 @@ export function agentWords(s: Pick<RemoteSession, "agent" | "provider" | "model"
  *  "Ended — last 24 h" (the laptop keeps it a day, to resume it). */
 const ENDED_LISTED_MS = 10 * 60 * 1000;
 
+/** It ended and its terminal went on in another session that is listed
+ *  (/clear): that one is its row. */
+function wentOn(h: RemoteHost, s: RemoteSession): boolean {
+  return s.status === "ended" && !!s.next && h.sessions.some((o) => o.id === s.next);
+}
+
 function endedLongAgo(s: RemoteSession, now = Date.now()): boolean {
   const at = s.updated ? new Date(s.updated).getTime() : NaN;
   return s.status === "ended" && !isNaN(at) && now - at > ENDED_LISTED_MS;
@@ -884,6 +890,16 @@ function SessionsPage({ machine, session, from, runner }: { machine?: string; se
   // ── derived ───────────────────────────────────────────────────────────────
   const openHost = openKey ? hosts?.find((h) => h.machine_id === openKey.machine) : undefined;
   const openSession = (openKey && openHost?.sessions.find((s) => s.id === openKey.session)) || detailSession;
+  // it ended and its terminal went on in a new one (Claude Code's /clear): the
+  // chat follows it there, in place of this one (no step back to the old one)
+  const nextId = openSession?.status === "ended" ? openSession.next : undefined;
+  const followed = nextId && openKey && openHost?.sessions.some((s) => s.id === nextId) ? nextId : null;
+  useEffect(() => {
+    if (!followed || !openKey) return;
+    const url = new URL(window.location.href);
+    url.hash = `#/sessions/${encodeURIComponent(openKey.machine)}/${encodeURIComponent(followed)}`;
+    window.location.replace(url.toString());
+  }, [followed, openKey]);
 
   const access = useCallback((h: RemoteHost | undefined) => accessOf(h, dev, keyed, revoked), [dev, keyed, revoked]);
   const openAccess: Access = openKey
@@ -1060,7 +1076,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
   const ended = (hosts ?? []).flatMap((h) => {
     const a = access(h);
     return a.kind === "unpaired" || a.kind === "revoked" ? []
-      : h.sessions.filter((s) => endedLongAgo(s, now) && ofAccount(h, s)).map((s) => ({ h, s }));
+      : h.sessions.filter((s) => endedLongAgo(s, now) && ofAccount(h, s) && !wentOn(h, s)).map((s) => ({ h, s }));
   }).sort((x, y) => (y.s.updated ?? "").localeCompare(x.s.updated ?? ""));
 
   return (
@@ -1150,7 +1166,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
       {scope !== "shared" && (hosts ?? []).map((h) => {
         const a = access(h);
         const machine = mine.find((m) => m.machine_id === h.machine_id);
-        const shown = sortSessions(h.sessions.filter((s) => ofAccount(h, s) && !endedLongAgo(s, now) && found(s)));
+        const shown = sortSessions(h.sessions.filter((s) => ofAccount(h, s) && !endedLongAgo(s, now) && !wentOn(h, s) && found(s)));
         const endedHere = ended.some((e) => e.h === h);
         const windows = onWindows.has(h.machine_id);
         const blocked = a.kind === "unpaired" || a.kind === "revoked";

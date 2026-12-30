@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **After `/clear` a session's chat goes on in the new one.** It no longer ends and offers Resume: the screen moves to the session its terminal started next, and Sessions lists one row (axor-wrap 0.5.115).
+
 ## 0.7.161 — 2026-12-29
 
 ### Added

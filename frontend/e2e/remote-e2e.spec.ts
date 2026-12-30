@@ -2110,6 +2110,20 @@ test.describe("remote sessions: resume", () => {
   const open = (page: Page, id: string) => page.evaluate(({ m, id }) => { location.hash = `#/sessions/${m}/${id}`; },
     { m: M, id });
 
+  test("after /clear the chat goes on in the new session, with no Resume and one row", async ({ page }) => {
+    const plane = await mockPlane(page, hostOf());
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [
+      { ...session("before", "ended"), next: "after" }, { ...session("after", "done") }] }));
+    await expect(page.getByTestId("session-row-after")).toBeVisible();
+    await expect(page.getByTestId("session-row-before")).toHaveCount(0);
+    await open(page, "before");
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe(`#/sessions/${M}/after`);
+    await expect(page.getByTestId("session-input")).toBeEnabled();
+    await expect(page.getByTestId("session-resume")).toHaveCount(0);
+  });
+
   for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["on a desktop", { width: 1280, height: 800 }]] as const) {
     test.describe(where, () => {
       test.use({ viewport });
