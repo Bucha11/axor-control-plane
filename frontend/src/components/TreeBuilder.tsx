@@ -30,6 +30,7 @@ import { AGENT_LABEL, MODEL, MODELS, OTHER_MODEL as OTHER } from "../agentModels
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import TreeDiagram, { circle, runOrder } from "./TreeDiagram";
 import Busy from "./Busy";
+import { machineWords } from "../refusal";
 
 type Agent = TreeNodeSpec["agent"];
 type Out = NonNullable<TreeNodeSpec["out"]>;
@@ -160,7 +161,7 @@ export function DescribeRecipe({ machine, onDraft }: { machine?: Machine; onDraf
   }, [jobId, !!draft]);
   const busy = queue.isPending || (!!jobId && (!state || ACTIVE.has(state)));
   const said = queue.isError ? (queue.error as Error).message
-    : state && !ACTIVE.has(state) && state !== "done" ? job.data?.error || `the draft ${state}` : "";
+    : state && !ACTIVE.has(state) && state !== "done" ? (job.data?.error ? machineWords(job.data.error) : `the draft ${state}`) : "";
 
   return (
     <div data-testid="tree-describe" style={{ marginBottom: 12 }}>

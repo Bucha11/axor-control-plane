@@ -13,6 +13,7 @@ import { Loader2 } from "lucide-react";
 import type { RemoteInnerCommand, RemotePrompt, RemotePromptOption } from "../api";
 import { answers, onRemoteFrame, type SentCommand, usePrompt } from "../remoteStore";
 import { C, MONO, btn, SANS } from "../theme";
+import { machineWords } from "../refusal";
 
 type Send = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean, patient?: boolean) => Promise<SentCommand | false>;
 
@@ -63,7 +64,7 @@ export default function PromptCard({ machineId, session, canAnswer, send, onScre
     sent.current = null;
     setBusy(null);
     if (frame.ok) setAnswered({ id: s.id, words: s.words });
-    else setError(frame.error || "refused on the machine");
+    else setError(machineWords(frame.error ?? ""));
   }), [machineId]);
 
   if (!prompt) {

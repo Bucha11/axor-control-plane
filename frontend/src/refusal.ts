@@ -62,17 +62,48 @@ export function errorWords(message: string): string {
     return "the plane could not answer — try again in a moment";
   }
   const m = message.match(/^(\d{3})\s+(\{[\s\S]*\})$/);
-  if (!m) return message;
+  if (!m) return machineWords(message);
   try {
     const body = JSON.parse(m[2]) as { detail?: unknown; error?: unknown; need?: unknown; have?: unknown };
     if (body.error === "forbidden" && typeof body.need === "string" && body.detail === undefined) {
       return scopeWords(body.need, Array.isArray(body.have) ? body.have.map(String) : []);
     }
     const d = body.detail ?? body.error;
-    if (typeof d === "string") return d;
+    if (typeof d === "string") return machineWords(d);
     if (d && typeof d === "object" && typeof (d as { detail?: unknown }).detail === "string") {
-      return (d as { detail: string }).detail;
+      return machineWords((d as { detail: string }).detail);
     }
   } catch { /* not JSON after all */ }
-  return message;
+  return machineWords(message);
+}
+
+// what a machine's own error looks like: a traceback, an OS error code, a
+// command line, a program's path — never shown, it is in the machine's log
+const SYSTEM = /Traceback \(most recent|\b(Errno|WinError)\b|Command '\[|returned non-zero exit status|\.(exe|EXE)\b|[A-Za-z]:\\\\?[A-Za-z]|\b\w+(Error|Exception): |urlopen error|\bstderr\b|exit status \d/;
+
+/** A machine's or a job's error as a person reads it (a laptop's, a runner's):
+ *  what happened and what to do, never its traceback, command line or paths.
+ *  A sentence the machine wrote for people passes as it is. */
+export function machineWords(raw: string): string {
+  const text = (raw || "").trim();
+  if (!text) return "the machine did not say why";
+  if (/wezterm/i.test(text) && /failed to connect to|no running wezterm/i.test(text)) {
+    return "WezTerm is not running on this computer — open it, then try again";
+  }
+  if (!SYSTEM.test(text)) return text;
+  if (/timed out after|TimeoutExpired|timeout/i.test(text)) {
+    return /wezterm/i.test(text) ? "WezTerm did not answer in time — try again"
+      : "the machine took too long to answer — try again";
+  }
+  if (/getaddrinfo|name resolution|Name or service not known|urlopen error|Connection (refused|reset)|Network is unreachable|No route to host/i.test(text)) {
+    return "the machine could not reach the network — check its connection, then try again";
+  }
+  if (/Permission denied|Access is denied|WinError 5\b|Errno 13\b|PermissionError/.test(text)) {
+    return "the machine was not allowed to do it (no permission there)";
+  }
+  if (/No such file or directory|cannot find the (file|path)|WinError [23]\b|Errno 2\b|FileNotFoundError|not found/i.test(text)) {
+    return "something it needs is not on the machine (a program or a folder) — check it is installed";
+  }
+  if (/No space left|Errno 28\b|disk.*full/i.test(text)) return "the machine's disk is full";
+  return "the machine could not do it — try again; the reason is in its log";
 }

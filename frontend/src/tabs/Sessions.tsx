@@ -51,7 +51,7 @@ import { AppHasOwnKeys, PairScanButton } from "../components/PairScanner";
 import SessionChanges, { type ChangesRead } from "../components/SessionChanges";
 import PromptCard from "../components/PromptCard";
 import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
-import { errorWords } from "../refusal";
+import { errorWords, machineWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount, startFolders } from "../accounts";
 import { C, MONO, btn, btnPrimary, SANS } from "../theme";
@@ -849,7 +849,7 @@ function SessionsPage({ machine, session, from, runner }: { machine?: string; se
         if (open && open.machine === machineId && open.session === frame.session) setScreen(frame.text);
         break;
       case "result":
-        if (!frame.ok) toast(`command #${frame.ref} failed: ${frame.error || "error on the machine"}`);
+        if (!frame.ok) toast(`the machine could not do it: ${machineWords(frame.error ?? "")}`);
         break;
     }
   }), [toast, applyChat, flushHeld]);
@@ -2237,7 +2237,7 @@ function SessionManage({ machineId, session, send }: { machineId: string; sessio
   useEffect(() => onRemoteFrame((machine, frame) => {
     if (!sent || machine !== machineId || frame.type !== "result" || !answers(frame, sent.cmd)) return;
     setSent(null);
-    if (!frame.ok) setProblem(frame.error || "the machine did not say why");
+    if (!frame.ok) setProblem(machineWords(frame.error ?? ""));
     else if (sent.kind === "delete") navigate("sessions");
     else setEditing(null);
   }), [sent, machineId]);
@@ -2293,15 +2293,6 @@ function SessionManage({ machineId, session, send }: { machineId: string; sessio
   );
 }
 
-/** What the laptop answered, in words: a terminal's raw stderr (an older
- *  laptop sends `wezterm cli`'s own) says what to do instead. */
-export function refusalWords(text: string): string {
-  if (/wezterm/i.test(text) && /failed to connect to|no running wezterm/i.test(text)) {
-    return "WezTerm is not running on this computer — open it, then try again";
-  }
-  return text;
-}
-
 /** Resume: the laptop opens a new pane in the session's folder, with its
  *  account, and runs the agent's own resume — the same session id, so this
  *  screen turns live with its chat. Refused there while its agent still runs. */
@@ -2313,7 +2304,7 @@ function ResumeSession({ machineId, session, blocked }: {
   const [busy, setBusy] = useState(false);
   useEffect(() => onRemoteFrame((machine, frame) => {
     if (frame.type === "result" && !frame.ok && sent && machine === machineId && answers(frame, sent)) {
-      setRefused(refusalWords(frame.error || "the machine did not say why"));
+      setRefused(machineWords(frame.error ?? ""));
       setSent(null);
     }
   }), [sent, machineId]);
@@ -2845,7 +2836,7 @@ function NewSession({ hosts, send, access, runner }: {
                                              folder: string | null; name: string | null } | null>(null);
   useEffect(() => onRemoteFrame((machine, frame) => {
     if (frame.type === "result" && !frame.ok && sent && machine === sent.machine && answers(frame, sent.cmd)) {
-      setRefused(frame.error || "the machine did not say why");
+      setRefused(machineWords(frame.error ?? ""));
       setDone(false);
       setAwaiting(null);
     }
@@ -3303,14 +3294,14 @@ function FolderSessions({ host, agent, folder, account, hidden, send }: {
       asked.current = null;
       if (frame.type === "folder_sessions") {
         setList(frame.ok ? frame.sessions : []);
-        setProblem(frame.ok ? null : frame.error || "the machine did not say why");
+        setProblem(frame.ok ? null : machineWords(frame.error ?? ""));
         setState(frame.ok ? "ready" : "error");
       } else if (frame.type === "result" && !frame.ok) {
-        setProblem(frame.error || "the machine did not say why");
+        setProblem(machineWords(frame.error ?? ""));
         setState("error");
       }
     } else if (frame.type === "result" && opening?.sent && answers(frame, opening.sent) && !frame.ok) {
-      setRefused({ sid: opening.sid, text: frame.error || "the machine did not say why" });
+      setRefused({ sid: opening.sid, text: machineWords(frame.error ?? "") });
       setOpening(null);
     }
   }), [machineId, opening]);

@@ -17,6 +17,7 @@ import { onRemoteFrame, type SentCommand } from "../remoteStore";
 import { useApp } from "../store";
 import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { Counts, lineColor } from "./TreeChanges";
+import { machineWords } from "../refusal";
 
 const ANSWER_MS = 30_000;
 const ACT_MS = 240_000;     // a push and gh can take a while
@@ -61,7 +62,7 @@ function useAsk(machineId: string, send: Send) {
     const done = waiting.current.get(frame.id);
     if (!done) return;
     if (frame.type === "changes" || frame.type === "act") done(frame);
-    else if (frame.type === "result" && !frame.ok) done({ error: frame.error || "refused on the machine" });
+    else if (frame.type === "result" && !frame.ok) done({ error: machineWords(frame.error ?? "") });
     else return;
     waiting.current.delete(frame.id);
   }), [machineId]);
@@ -142,7 +143,7 @@ export default function SessionChanges({ machineId, session, canCommit, send, on
     const got = await ask<RemoteChangesFrame>({ type: "changes", session: session.id }, ANSWER_MS);
     setBusy(false);
     if ("type" in got) {
-      if (got.ok) setData(got); else setError(got.error || "the machine could not read the changes");
+      if (got.ok) setData(got); else setError(got.error ? machineWords(got.error) : "the machine could not read the changes");
     } else {
       setError(got.error);
     }
