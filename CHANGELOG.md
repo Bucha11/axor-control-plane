@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A machine's error is said in words, everywhere.** What a laptop or a runner answered — a command line, a Windows or Python error, a traceback, a program's path — reads as what happened and what to do ("WezTerm did not answer in time — try again", "the machine could not reach the network"); a sentence the machine wrote for people stays as it is. The raw text is in the machine's log (axor-wrap 0.5.117). The "command #N failed" note says "the machine could not do it".
+
 ## 0.7.161 — 2026-12-30
 
 ### Added

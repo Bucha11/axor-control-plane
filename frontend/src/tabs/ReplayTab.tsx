@@ -6,7 +6,7 @@
 import { untagged } from "../remoteStore";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { refusalWords } from "../refusal";
+import { errorWords, refusalWords } from "../refusal";
 import { api, ApiError, ScrubberPayload, ScrubberStep } from "../api";
 import { cameFrom, navigate, type Route } from "../router";
 import { useApp } from "../store";
@@ -525,7 +525,7 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
       ) : scrubber.isError ? (
         // e.g. a heartbeat-only live run: the backend answers 422 with the
         // reason — show it instead of a false "no steps recorded".
-        <Center msg={(scrubber.error as Error).message} />
+        <Center msg={errorWords((scrubber.error as Error).message)} />
       ) : steps.length === 0 ? (
         <Center msg="No steps were recorded in this run." />
       ) : (

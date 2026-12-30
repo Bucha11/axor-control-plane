@@ -22,6 +22,7 @@ import { MachineLine, useMachinePick } from "./MachinePicker";
 import SetupOnLaptop from "./SetupOnLaptop";
 import RoleNote from "./RoleNote";
 import Busy from "./Busy";
+import { machineWords } from "../refusal";
 
 const ACTIVE = new Set(["queued", "running"]);
 const KINDS: SkillJobKind[] = ["skill_check", "skill_try", "skill_share"];
@@ -362,7 +363,7 @@ function JobLine({ job }: { job: MachineJob }) {
         : job.state === "done" ? words
         : job.state === "cancelled" ? "cancelled"
         : job.state === "lost" ? "the laptop stopped answering"
-        : `failed${job.error ? ` — ${job.error}` : ""}`}
+        : `failed${job.error ? ` — ${machineWords(job.error)}` : ""}`}
       {job.state === "done" && kind === "skill_try" && r?.node_id && (
         <>{" · "}<button data-testid={`skill-job-calls-${job.job_id}`} onClick={() => setCalls(!calls)} style={link}>
           {calls ? "hide its calls" : "see each call"}</button></>

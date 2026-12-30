@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Machine, type RouteCheck, type RouteGate, type RouteQuestion, type RouteView } from "../api";
-import { errorWords } from "../refusal";
+import { errorWords, machineWords } from "../refusal";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, rowLine, rowsCard, type Tone } from "./Look";
 import { SignOnLaptop } from "./SignOnLaptop";
@@ -246,7 +246,7 @@ export function SuggestRoute({ machine, repo, task, onRoute }: { machine?: Machi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job, !!route]);
   const busy = !!job && (!state || ACTIVE.has(state));
-  const said = error || (state && !ACTIVE.has(state) && state !== "done" ? got.data?.error || `the suggestion ${state}` : "")
+  const said = error || (state && !ACTIVE.has(state) && state !== "done" ? (got.data?.error ? machineWords(got.data.error) : `the suggestion ${state}`) : "")
     || (route && !route.length ? "Nothing was suggested: write them yourself, or leave them to its lead's planner." : "");
   const suggest = () => {
     setError(""); setJob(null);

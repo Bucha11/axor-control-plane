@@ -141,7 +141,7 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
     plane.feed.push({ type: "result", ref: 1, ok: false, error: "clear-forged" });
     plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, error: "unknown-id", id: "0000000000000000" }));
     plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, error: "the-real-one", id: sync.id }));
-    await expect(page.getByTestId("sessions-toast")).toHaveText(["command #1 failed: the-real-one"]);
+    await expect(page.getByTestId("sessions-toast")).toHaveText(["the machine could not do it: the-real-one"]);
 
     // nothing ever went to it in the clear
     for (const b of plane.sent) expect(b.type).toBe("sealed");
@@ -217,6 +217,24 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
     // changing the form clears it
     await page.getByTestId("new-session-folder-name").fill("web");
     await expect(refused).toHaveCount(0);
+
+    // the machine's own error (a timed-out command line, a traceback) is said in
+    // words: no paths, no command, no exception
+    const again = plane.sent.length;
+    await page.getByTestId("new-session-submit").click();
+    let next: { id: string } | null = null;
+    await expect.poll(async () => {
+      for (const b of plane.sent.slice(again)) {
+        const c = await opened(b as never);
+        if (c.type === "spawn") next = c;
+      }
+      return next !== null;
+    }).toBe(true);
+    plane.feed.push(await sealed({ type: "result", ref: 3, ok: false, id: next!.id,
+      error: "C:\\Program Files\\WezTerm\\wezterm.EXE: Command '['C:\\\\Program Files\\\\WezTerm\\\\wezterm.EXE', 'cli', "
+        + "'spawn', '--', 'wsl.exe', '--exec', '/usr/bin/env', 'PATH=/home/u/.local/bin']' timed out after 10 seconds" }));
+    await expect(refused).toHaveText("The machine did not start the session: WezTerm did not answer in time — try again");
+    await expect(page.getByTestId("sessions-toast")).not.toContainText("Program Files");
   });
 });
 
